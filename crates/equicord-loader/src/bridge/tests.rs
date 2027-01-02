@@ -16838,7 +16838,10 @@ fn url_highlighter_colors_cached_hosts_and_skips_spoilers_and_code() {
     rig.ui_action("UrlHighlighter", "patterns", "pattern:1", Some(" *.EX?MPLE.org* "));
     rig.ui_action("UrlHighlighter", "patterns", "color:1", Some("#12AB34"));
     rig.ui_action("UrlHighlighter", "patterns", "pattern:2", Some("*"));
-    let original = "See https://one.example.org/test `https://two.example.org` ||https://three.example.org||";
+    let original = concat!(
+        "See https://one.example.org/test `https://two.example.org` ||https://three.example.org|| ",
+        "``a ` https://four.example.org``\n```\nhttps://five.example.org"
+    );
     let node = rig.message_accessory(
         "UrlHighlighter",
         100000000000000010,
@@ -16854,6 +16857,13 @@ fn url_highlighter_colors_cached_hosts_and_skips_spoilers_and_code() {
     assert_eq!(
         event["d"]["content"],
         original.replace("https://one.example.org/test", "__https://one.example.org/test__")
+    );
+    let Some(Verdict::Replace(out)) = rig.before("MESSAGE_CREATE", &json!({"content":original}).to_string()) else {
+        panic!("missing live highlight")
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["content"],
+        event["d"]["content"]
     );
     let wrapped = json!({"content":"See __https://one.example.org/test__"}).to_string();
     assert!(!matches!(

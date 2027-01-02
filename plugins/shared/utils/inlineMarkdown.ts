@@ -2,6 +2,8 @@ import { ChannelStore, GuildStore, PermissionStore } from "@api/Stores";
 import { PermissionsBits } from "@utils/constants";
 import { avatarUrlFor } from "@utils/mentionAccessory";
 
+export const CODE_OR_SPOILER = /(\|\|[\s\S]*?(?:\|\||$)|`{3}[\s\S]*?(?:`{3}|$)|``[^\n]*?``|`[^`\n]*`)/g;
+
 interface InlineContext {
     guildId?: string;
     roles?: { id: string; name?: string }[];

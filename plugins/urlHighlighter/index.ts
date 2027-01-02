@@ -2,6 +2,7 @@ import { refreshMessageAccessories } from "@api/MessageAccessories";
 import { definePluginSettings } from "@api/Settings";
 import * as Storage from "@api/Storage";
 import { Devs } from "@utils/constants";
+import { CODE_OR_SPOILER } from "@utils/inlineMarkdown";
 import { createMessageDisplay } from "@utils/messageDisplay";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -49,7 +50,7 @@ function highlightSegment(text: string, rules: ReturnType<typeof activePatterns>
 }
 
 function highlightText(text: string, rules: ReturnType<typeof activePatterns>): string {
-    const parts = text.split(/(```[\s\S]*?```|`[^`\n]+`|\|\|[\s\S]*?(?:\|\||$))/g);
+    const parts = text.split(CODE_OR_SPOILER);
     return parts.map((part, idx) => (idx % 2 === 1 ? part : highlightSegment(part, rules))).join("");
 }
 
@@ -191,7 +192,7 @@ definePlugin({
         const children: Equicord.UiNode[] = [];
         for (const source of sources) {
             if (typeof source !== "string") continue;
-            const visible = source.replace(/```[\s\S]*?```|`[^`\n]+`|\|\|[\s\S]*?(?:\|\||$)/g, " ");
+            const visible = source.replace(CODE_OR_SPOILER, " ");
             for (const match of visible.matchAll(URL_RE)) {
                 const url = linkTarget(match[0], match[1], match[2]);
                 if (!url) continue;
