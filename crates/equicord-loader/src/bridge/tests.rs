@@ -27581,6 +27581,19 @@ fn more_user_tags_combines_bot_and_role_badges_and_clears_the_header_rule() {
     let rows = json!({"guild_id":"55","ops":[{"items":[{"member":{"user":{"id":"200"},"roles":["77"]}}]}]});
     rig.after("GUILD_MEMBER_LIST_UPDATE", &rows.to_string());
     assert_eq!(badges(&mut rig), [json!("BOT"), json!("Helper")]);
+    let empty = json!({"user_id":"200","roles":[]});
+    let voice = json!({"guild_id":"55","user_id":"200","member":{"roles":["77"]}});
+    let passive = json!({"guild_id":"55","updated_members":[empty],"updated_voice_states":[voice]});
+    rig.after("PASSIVE_UPDATE_V2", &passive.to_string());
+    assert_eq!(badges(&mut rig), [json!("BOT")]);
+    rig.after("VOICE_STATE_UPDATE", &voice.to_string());
+    assert_eq!(badges(&mut rig), [json!("BOT"), json!("Helper")]);
+    let passive = json!({"guild_id":"55","members":[empty]});
+    rig.after("PASSIVE_UPDATE_V1", &passive.to_string());
+    assert_eq!(badges(&mut rig), [json!("BOT")]);
+    let supplemental = json!({"guilds":[{"id":"55"}],"merged_members":[[{"user_id":"200","roles":["77"]}]]});
+    rig.after("READY_SUPPLEMENTAL", &supplemental.to_string());
+    assert_eq!(badges(&mut rig), [json!("BOT"), json!("Helper")]);
     for (permissions, label) in [("8", "Admin"), ("8192", "Helper")] {
         let change = json!({"guild_id":"55","role":{"id":"77","permissions":permissions}}).to_string();
         state::ingest("GUILD_ROLE_UPDATE", &change);

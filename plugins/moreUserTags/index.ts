@@ -42,6 +42,19 @@ function updateMember(guildId: string, member: Record<string, any>, removed = fa
     return true;
 }
 
+function updateMembers(guildId: string, members: unknown, voices?: unknown) {
+    let changed = false;
+    if (Array.isArray(voices)) {
+        for (const voice of voices) {
+            if (voice?.member && updateMember(guildId, { user_id: voice.user_id, ...voice.member })) changed = true;
+        }
+    }
+    if (Array.isArray(members)) {
+        for (const member of members) if (updateMember(guildId, member)) changed = true;
+    }
+    return changed;
+}
+
 function memberChanged(data: Record<string, any>, event: string) {
     if (!updateMember(data.guild_id, data, event === "GUILD_MEMBER_REMOVE")) return;
     const userId = data.user?.id ?? data.user_id;
@@ -223,16 +236,30 @@ definePlugin({
             memberRoles.clear();
             refreshTags();
         },
+        READY_SUPPLEMENTAL({ guilds, merged_members }) {
+            if (!Array.isArray(guilds)) return;
+            let changed = false;
+            for (const [index, guild] of guilds.entries()) {
+                if (guild?.id && updateMembers(guild.id, merged_members?.[index], guild.voice_states)) changed = true;
+            }
+            if (changed) refreshTags();
+        },
+        PASSIVE_UPDATE_V1({ guild_id, members, voice_states }) {
+            if (updateMembers(guild_id, members, voice_states)) refreshTags();
+        },
+        PASSIVE_UPDATE_V2({ guild_id, updated_members, updated_voice_states }) {
+            if (updateMembers(guild_id, updated_members, updated_voice_states)) refreshTags();
+        },
+        VOICE_STATE_UPDATE({ guild_id, user_id, member }) {
+            if (member) memberChanged({ guild_id, user_id, ...member }, "VOICE_STATE_UPDATE");
+        },
         GUILD_CREATE: clearGuild,
         GUILD_DELETE: clearGuild,
         GUILD_MEMBER_ADD: memberChanged,
         GUILD_MEMBER_UPDATE: memberChanged,
         GUILD_MEMBER_REMOVE: memberChanged,
         GUILD_MEMBERS_CHUNK({ guild_id, members }) {
-            if (!Array.isArray(members)) return;
-            let changed = false;
-            for (const member of members) if (updateMember(guild_id, member)) changed = true;
-            if (changed) refreshTags();
+            if (updateMembers(guild_id, members)) refreshTags();
         },
         GUILD_MEMBER_LIST_UPDATE({ guild_id, ops }) {
             if (!Array.isArray(ops)) return;
