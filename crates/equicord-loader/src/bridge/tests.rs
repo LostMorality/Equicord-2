@@ -13830,6 +13830,14 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
         "GUILD_MEMBER_UPDATE",
         r#"{"guild_id":"20","user":{"id":"1","username":"nobody","global_name":"New Name"}}"#,
     );
+    rig.after(
+        "MESSAGE_CREATE",
+        r#"{"guild_id":"10","mentions":[{"id":"7","member":{"nick":"Mentioned","roles":["40"]}}]}"#,
+    );
+    rig.after(
+        "MESSAGE_UPDATE",
+        r#"{"guild_id":"10","author":{"id":"4"},"member":{"roles":[]},"mentions":[{"id":"3","member":{"nick":"Edited"}}]}"#,
+    );
     let menu = json!({
         "navId":"dev-context","target":"dev-context","guildId":"10","roleId":"40",
         "rows":[{"owner":"InRole","target":"dev-context","id":"vc-view-inrole"}],"answers":{}
@@ -13842,9 +13850,9 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
         body["children"],
         json!([
             {"type":"user_mention","userId":"2","name":"Voice"},
-            {"type":"user_mention","userId":"3","name":"Merged"},
-            {"type":"user_mention","userId":"4","name":"Joined"},
+            {"type":"user_mention","userId":"3","name":"Edited"},
             {"type":"user_mention","userId":"5","name":"Renamed"},
+            {"type":"user_mention","userId":"7","name":"Mentioned"},
             {"type":"user_mention","userId":"6","name":"New"},
             {"type":"user_mention","userId":"8","name":"Late"},
             {"type":"user_mention","userId":"1","name":"New Name"}
@@ -13873,6 +13881,12 @@ fn in_role_lists_each_known_role_mentioned_in_a_message_once() {
     assert_eq!(rows.matches("@Team").count(), 1);
     assert_eq!(rows.matches("@Mods").count(), 1);
     assert!(!rows.contains("vc-view-inrole-50"));
+    rig.after(
+        "GUILD_UPDATE",
+        r#"{"id":"10","data_mode":"partial","roles":[],"partial_updates":{"roles":[{"id":"30","name":"Crew"},{"id":"40","name":"Mods"}]}}"#,
+    );
+    let updated = rig.before(crate::plugin_api::context_menu::PATCH_EVENT, &menu.to_string());
+    assert!(matches!(updated, Some(Verdict::Replace(rows)) if rows.contains("@Crew") && !rows.contains("@Team")));
     rig.after(
         "MESSAGE_REACTION_ADD",
         r#"{"guild_id":"10","member":{"user":{"id":"78","username":"Leo"},"roles":["40"]}}"#,

@@ -32,6 +32,15 @@ function recordNestedMember(guildId: string, entry: Record<string, any>): void {
     if (entry?.member) recordMember(guildId, { user_id: entry.user_id, ...entry.member });
 }
 
+function recordMessage({ guild_id, author, member, mentions }: Record<string, any>): void {
+    if (typeof guild_id !== "string") return;
+    if (author && member) recordMember(guild_id, { ...member, user: author });
+    if (!Array.isArray(mentions)) return;
+    for (const user of mentions) {
+        if (user?.member) recordMember(guild_id, { ...user.member, user });
+    }
+}
+
 function recordGuild(g: Record<string, any>): void {
     if (typeof g?.id !== "string") return;
     if (Array.isArray(g.channels)) {
@@ -39,9 +48,11 @@ function recordGuild(g: Record<string, any>): void {
             if (typeof ch?.id === "string") channelToGuild.set(ch.id, g.id);
         }
     }
-    if (Array.isArray(g.roles)) {
+    const roles = Array.isArray(g.roles) && (g.roles.length || g.data_mode !== "partial")
+        ? g.roles : g.partial_updates?.roles;
+    if (Array.isArray(roles) && (roles.length || roles === g.roles)) {
         const map = new Map<string, string>();
-        for (const r of g.roles) {
+        for (const r of roles) {
             if (typeof r?.id === "string" && typeof r?.name === "string") map.set(r.id, r.name);
         }
         guildRoles.set(g.id, map);
@@ -313,11 +324,8 @@ definePlugin({
                 }
             }
         },
-        MESSAGE_CREATE(msg: Record<string, any>) {
-            if (typeof msg?.guild_id === "string" && msg?.author && msg?.member) {
-                recordMember(msg.guild_id, { ...msg.member, user: msg.author });
-            }
-        },
+        MESSAGE_CREATE: recordMessage,
+        MESSAGE_UPDATE: recordMessage,
         MESSAGE_REACTION_ADD(data) {
             if (data.guild_id) recordNestedMember(data.guild_id, data);
         },
