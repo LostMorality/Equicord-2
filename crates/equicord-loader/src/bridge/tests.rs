@@ -21899,7 +21899,7 @@ fn user_voice_show_refreshes_cached_rows_on_passive_joins_and_leaves() {
 }
 
 #[test]
-fn user_voice_show_updates_other_participants_when_someone_leaves() {
+fn user_voice_show_refreshes_participant_names_and_departures() {
     use crate::api::state;
     use crate::plugin_api::member_list_decorators::{Row, for_row};
     let mut rig = Rig::new();
@@ -21928,6 +21928,36 @@ fn user_voice_show_updates_other_participants_when_someone_leaves() {
         initial.contains("Participants (2)") && initial.contains("Alice") && initial.contains("Bob"),
         "{initial}"
     );
+    for (event, data, name) in [
+        (
+            "GUILD_MEMBER_UPDATE",
+            r#"{"guild_id":"10","user":{"id":"201","username":"Bob","global_name":"Renamed"}}"#,
+            "Renamed",
+        ),
+        (
+            "MESSAGE_CREATE",
+            r#"{"channel_id":"21","id":"30","author":{"id":"201","username":"Bob","global_name":"Updated"}}"#,
+            "Updated",
+        ),
+        (
+            "VOICE_STATE_UPDATE",
+            r#"{"user_id":"201","channel_id":"21","member":{"user":{"id":"201","username":"Bob","global_name":"New"}}}"#,
+            "New",
+        ),
+        (
+            "GUILD_MEMBERS_CHUNK",
+            r#"{"guild_id":"10","members":[{"user":{"id":"201","username":"Bob","global_name":"Latest"}}]}"#,
+            "Latest",
+        ),
+    ] {
+        state::ingest(event, data);
+        assert_eq!(state::query("user", "201", "")["global_name"], name, "{event}");
+        rig.after(event, data);
+        for_row(row);
+        rig.pump();
+        let tooltip = for_row(row)[0].tooltip.clone().unwrap();
+        assert!(tooltip.contains(name), "{event}: {tooltip}");
+    }
     let leave = r#"{"user_id":"201","channel_id":null}"#;
     state::ingest("VOICE_STATE_UPDATE", leave);
     rig.after("VOICE_STATE_UPDATE", leave);

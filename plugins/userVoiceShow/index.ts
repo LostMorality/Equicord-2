@@ -29,15 +29,18 @@ const settings = definePluginSettings({
 
 const clickTimers = new Map<string, number>();
 const channels = new Map<string, string>();
+const participantNames = new Map<string, string>();
 
 function reset() {
     for (const timer of clickTimers.values()) clearTimeout(timer);
     clickTimers.clear();
     channels.clear();
+    participantNames.clear();
 }
 
 function hydrate() {
     channels.clear();
+    participantNames.clear();
     for (const voice of VoiceStateStore.getVoiceStates()) {
         if (voice.user_id && voice.channel_id) channels.set(voice.user_id, voice.channel_id);
     }
@@ -61,11 +64,31 @@ function indicator(userId: string) {
     const users = VoiceStateStore.getVoiceStatesForChannel(channel.id)
         .map(state => UserStore.getUser(state.user_id))
         .filter(user => user != null);
-    const names = users.map(user => user.global_name || user.username).sort().slice(0, 13).join(", ");
+    const names = users.map(user => {
+        const name = user.global_name || user.username;
+        participantNames.set(user.id, name);
+        return name;
+    }).sort().slice(0, 13).join(", ");
     const overflow = users.length > 13 ? ` +${users.length - 13} more` : "";
     const tooltip = `${heading}\n#${channel.name || channel.id}\nParticipants (${users.length}): ${names}${overflow}`;
     channels.set(userId, channel.id);
     return { icon: `icons/${icon}.svg`, tooltip };
+}
+
+function refreshRows(id: string) {
+    if (settings.store.showInMessages) refreshMessageDecorations(id);
+    if (settings.store.showInMemberList) refreshMemberListDecorators(id);
+}
+
+function participantChanged(user?: { id: string; username?: string; global_name?: string | null }) {
+    if (!user?.username) return;
+    const channel = channels.get(user.id);
+    const name = user.global_name || user.username;
+    if (!channel || participantNames.get(user.id) === name) return;
+    participantNames.set(user.id, name);
+    for (const [id, current] of channels) {
+        if (current === channel) refreshRows(id);
+    }
 }
 
 function voiceIcon(userId: string): Equicord.UiNode | null {
@@ -138,20 +161,34 @@ definePlugin({
         PASSIVE_UPDATE_V2({ updated_voice_states, removed_voice_states }) {
             if (updated_voice_states?.length || removed_voice_states?.length) hydrate();
         },
-        VOICE_STATE_UPDATE({ user_id, channel_id }: { user_id: string; channel_id?: string | null }) {
+        GUILD_MEMBER_ADD({ user }) {
+            participantChanged(user);
+        },
+        GUILD_MEMBER_UPDATE({ user }) {
+            participantChanged(user);
+        },
+        GUILD_MEMBERS_CHUNK({ members }) {
+            for (const member of members ?? []) participantChanged(member.user);
+        },
+        MESSAGE_CREATE({ author }) {
+            participantChanged(author);
+        },
+        USER_UPDATE: participantChanged,
+        VOICE_STATE_UPDATE({ user_id, channel_id, member }) {
             if (!user_id) return;
             const previous = channels.get(user_id);
             if (channel_id) channels.set(user_id, channel_id);
-            else channels.delete(user_id);
-            const affected = new Set([user_id]);
-            if (previous !== channel_id) {
-                for (const [id, channel] of channels) {
-                    if (channel === previous || channel === channel_id) affected.add(id);
-                }
+            else {
+                channels.delete(user_id);
+                participantNames.delete(user_id);
             }
-            for (const id of affected) {
-                if (settings.store.showInMessages) refreshMessageDecorations(id);
-                if (settings.store.showInMemberList) refreshMemberListDecorators(id);
+            refreshRows(user_id);
+            if (previous === channel_id) {
+                participantChanged(member?.user);
+                return;
+            }
+            for (const [id, channel] of channels) {
+                if (id !== user_id && (channel === previous || channel === channel_id)) refreshRows(id);
             }
         },
     },

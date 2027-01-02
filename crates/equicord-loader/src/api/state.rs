@@ -1239,6 +1239,9 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         }
         "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" => {
             record_member_avatar(state, data["guild_id"].as_str(), &data, None);
+            if data["user"]["username"].is_string() {
+                record_user(state, &data["user"]);
+            }
             let uid = data.get("user").and_then(|u| u.get("id")).and_then(Value::as_str);
             if uid.is_some()
                 && uid == state.me_id.as_deref()
