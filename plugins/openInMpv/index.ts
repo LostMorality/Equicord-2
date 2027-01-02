@@ -42,7 +42,7 @@ function videos(message: Record<string, any> | undefined, attachmentId?: string)
     if (!message) return results;
     const source = message.message_snapshots?.[0]?.message ?? message;
     const components = componentPreview(source);
-    const attachments: Record<string, any>[] = components ? [...components.files, ...components.media]
+    const attachments: Record<string, any>[] = components ? components.parts.flatMap(part => typeof part === "string" ? [] : [part.file])
         : Array.isArray(source.attachments) ? source.attachments : [];
     for (const attachment of attachments) {
         if (attachmentId && attachment.id !== attachmentId) continue;

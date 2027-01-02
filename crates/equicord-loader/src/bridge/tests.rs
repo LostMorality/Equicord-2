@@ -15488,7 +15488,8 @@ fn linked_previews_only_show_visible_component_text_and_media_in_rich_mode() {
                         {"spoiler":true,"media":{"attachment_id":"2"}},
                         {"media":{"attachment_id":"3","url":"attachment://photo.png"}},
                         {"media":{"content_type":"video/mp4","proxy_url":"https://media.discordapp.net/secret.mp4"}}
-                    ]}
+                    ]},
+                    {"type":10,"content":"Caption"}
                 ]}
             ]
         })
@@ -15504,12 +15505,13 @@ fn linked_previews_only_show_visible_component_text_and_media_in_rich_mode() {
     assert_valid_ui_node(&view, plugin);
     assert!(!view.to_string().contains("secret"));
     let children = &view["children"][0]["children"];
-    assert_eq!(children[1]["children"][0]["text"], "News");
-    assert_eq!(children[1]["children"][0]["weight"], 600);
-    assert_eq!(children[1]["children"][1]["text"], " [spoiler]");
-    assert_eq!(children[2]["text"], "report.txt");
+    assert_eq!(children[1]["text"], "report.txt");
+    assert_eq!(children[2]["children"][0]["text"], "News");
+    assert_eq!(children[2]["children"][0]["weight"], 600);
+    assert_eq!(children[2]["children"][1]["text"], " [spoiler]");
     assert_eq!(children[3]["src"], "https://media.discordapp.net/thumb.png");
     assert_eq!(children[4]["src"], "https://media.discordapp.net/photo.png");
+    assert_eq!(children[5]["text"], "Caption");
     settings_model::put(key, json!("always"));
     rig.engine.handle(Task::Setting(key.to_owned()));
     let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);

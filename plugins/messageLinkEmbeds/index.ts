@@ -17,7 +17,7 @@ interface CachedLinkedMsg {
     authorName: string;
     authorAvatar?: string;
     content: string;
-    componentText?: string[];
+    components?: (string | Equicord.UiNode)[];
     files: string[];
     stickers: Equicord.UiNode[];
     mentions: Record<string, any>[];
@@ -75,17 +75,44 @@ function previewText(value: unknown) {
     return typeof value === "string" ? value.replace(/\|\|[\s\S]*?(?:\|\||$)/g, "[spoiler]") : "";
 }
 
+function imageSource(image: Record<string, any>) {
+    const src = image.proxy_url ?? image.proxyURL ?? image.url;
+    if (typeof src !== "string" || !/^https:\/\/(?:media\.discordapp\.net\/|cdn\.discordapp\.com\/attachments\/)/.test(src)) return;
+    if (!src.includes("/SPOILER_")) return src;
+}
+
+function previewImage(src: string, width: number, height: number, compact: boolean) {
+    const image: Equicord.UiNode = { type: "image", src, width: compact ? 180 : 300, animated: /\.gif(?:[?#]|$)/i.test(src) };
+    if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0) {
+        const limit = compact && width > height ? 400 : 300;
+        const scale = Math.min(1, limit / Math.max(width, height));
+        image.width = Math.max(1, Math.round(width * scale));
+        image.height = Math.max(1, Math.round(height * scale));
+    }
+    return image;
+}
+
 function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fallbackChannelId: string): CachedLinkedMsg {
     const author = msg.author ?? {};
     const attachments: Record<string, any>[] = Array.isArray(msg.attachments) ? msg.attachments : [];
     const embeds: Record<string, any>[] = Array.isArray(msg.embeds) ? msg.embeds : [];
-    const components = componentPreview(msg);
-    const componentText = components?.text.map(previewText);
-    const files = components?.files.map(file => file.filename) ?? [];
+    const preview = componentPreview(msg);
+    const components: CachedLinkedMsg["components"] = preview ? [] : undefined;
+    const files: string[] = [];
     const media: Record<string, any>[] = [];
-    if (components) {
-        for (const image of components.media) {
-            if (image.content_type?.startsWith?.("image/")) media.push(image);
+    if (preview && components) {
+        const seen = new Set<string>();
+        for (const part of preview.parts) {
+            if (typeof part === "string") {
+                components.push(previewText(part));
+            } else if (!part.media) {
+                components.push({ type: "text", text: part.file.filename, size: 14 });
+            } else if (seen.size < 10 && part.file.content_type?.startsWith?.("image/")) {
+                const src = imageSource(part.file);
+                if (!src || seen.has(src)) continue;
+                seen.add(src);
+                components.push(previewImage(src, part.file.width, part.file.height, false));
+            }
         }
     } else {
         for (const file of attachments) {
@@ -136,9 +163,8 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     }
     const images = new Map<string, { width: number; height: number }>();
     for (const image of media) {
-        const src = image.proxy_url ?? image.proxyURL ?? image.url;
-        if (typeof src !== "string" || !/^https:\/\/(?:media\.discordapp\.net\/|cdn\.discordapp\.com\/attachments\/)/.test(src)) continue;
-        if (src.includes("/SPOILER_") || images.has(src)) continue;
+        const src = imageSource(image);
+        if (!src || images.has(src)) continue;
         images.set(src, { width: image.width, height: image.height });
         if (images.size === 10) break;
     }
@@ -154,7 +180,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
             ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.${String(author.avatar).startsWith("a_") ? "gif" : "png"}`
             : undefined,
         content: previewText(msg.content),
-        componentText,
+        components,
         stickers,
         files,
         embedText,
@@ -277,7 +303,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         const sent = new Date(entry.timestamp ?? NaN);
         if (!Number.isNaN(sent.getTime())) author.push({ type: "text", text: sent.toLocaleString(), color: "muted", size: 12 });
         const imageOnly = !entry.requiresRich && entry.images.size && entry.attachmentsCount <= entry.images.size;
-        const components = compact ? undefined : entry.componentText;
+        const components = compact ? undefined : entry.components;
         const hasBody = imageOnly || (!compact && (components?.length || entry.files.length || entry.images.size || entry.embedText.length || entry.stickers.length));
         const text = entry.content || (hasBody ? "" : noContent(entry.attachmentsCount, entry.embedsCount));
         const size = compact ? 13 : 14;
@@ -287,7 +313,9 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         ];
         if (text) children.push(messageMarkdown(text, guildId, entry.mentions, size));
         if (!compact) {
-            for (const content of components ?? []) children.push(messageMarkdown(content, guildId, entry.mentions, size));
+            for (const part of components ?? []) {
+                children.push(typeof part === "string" ? messageMarkdown(part, guildId, entry.mentions, size) : part);
+            }
             for (const text of entry.files) children.push({ type: "text", text, size });
             children.push(...entry.stickers);
             for (const { author, title, description, fields, footer } of entry.embedText) {
@@ -313,15 +341,8 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
             }
         }
         for (const [src, { width, height }] of entry.images) {
-            if (compact && entry.componentText) break;
-            const image: Equicord.UiNode = { type: "image", src, width: compact ? 180 : 300, animated: /\.gif(?:[?#]|$)/i.test(src) };
-            if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0) {
-                const limit = compact && width > height ? 400 : 300;
-                const scale = Math.min(1, limit / Math.max(width, height));
-                image.width = Math.max(1, Math.round(width * scale));
-                image.height = Math.max(1, Math.round(height * scale));
-            }
-            children.push(image);
+            if (compact && entry.components) break;
+            children.push(previewImage(src, width, height, compact));
         }
         const action = path + key;
         if (!compact && ancestors.length < 3 && entry.authorId) {

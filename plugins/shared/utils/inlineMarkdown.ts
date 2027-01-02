@@ -98,9 +98,7 @@ const IS_COMPONENTS_V2 = 1 << 15;
 export function componentPreview(message: Record<string, any>) {
     if (!(message.flags & IS_COMPONENTS_V2)) return;
     const pending = Array.isArray(message.components) ? message.components.slice(0, 40).reverse() : [];
-    const text: string[] = [];
-    const media: Record<string, any>[] = [];
-    const files: Record<string, any>[] = [];
+    const parts: (string | { file: Record<string, any>; media: boolean })[] = [];
     const attachments = new Map<string, Record<string, any>>();
     if (Array.isArray(message.attachments)) {
         for (const file of message.attachments) {
@@ -117,7 +115,7 @@ export function componentPreview(message: Record<string, any>) {
             continue;
         }
         if (component.type === 10 && typeof component.content === "string" && component.content) {
-            text.push(component.content);
+            parts.push(component.content);
         } else if (component.type === 9 || component.type === 17) {
             if (component.accessory?.type === 11) pending.push(component.accessory);
             if (Array.isArray(component.components)) pending.push(...component.components.slice(0, remaining).reverse());
@@ -132,19 +130,25 @@ export function componentPreview(message: Record<string, any>) {
                     continue;
                 }
                 if (!file) continue;
-                if (component.type !== 13) media.push(file);
-                else if (typeof file.filename === "string") files.push(file);
+                const media = component.type !== 13;
+                if (media || typeof file.filename === "string") parts.push({ file, media });
             }
         }
     }
-    return { text, media, files, spoiler };
+    return { parts, spoiler };
 }
 
 export function messagePreview(message: Record<string, any>): string {
     const components = componentPreview(message);
     if (components) {
-        const text = components.text.map(content => inlineReply({ ...message, content })).join("\n");
-        return text || components.files[0]?.filename || components.media[0]?.filename || (components.spoiler ? "[spoiler]" : "");
+        const text: string[] = [];
+        let filename, media;
+        for (const part of components.parts) {
+            if (typeof part === "string") text.push(inlineReply({ ...message, content: part }));
+            else if (part.media) media ??= part.file.filename;
+            else filename ??= part.file.filename;
+        }
+        return text.join("\n") || filename || media || (components.spoiler ? "[spoiler]" : "");
     }
     const text = inlineReply(message);
     if (text) return text;
