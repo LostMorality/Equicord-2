@@ -21933,6 +21933,11 @@ fn whos_watching_tracks_only_the_current_users_stream() {
             r#"{"channel_id":"13","user":{"id":"200","username":"nobody","global_name":"Writer"}}"#,
             "Writer",
         ),
+        (
+            "READY_SUPPLEMENTAL",
+            r#"{"lazy_private_channels":[{"id":"14","type":1,"recipients":[{"id":"200","username":"nobody","global_name":"Viewer"}]}]}"#,
+            "Viewer",
+        ),
     ] {
         state::ingest(event, data);
         rig.after(event, data);

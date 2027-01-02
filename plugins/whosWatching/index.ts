@@ -169,6 +169,10 @@ definePlugin({
             if (viewers.includes(user?.id)) refresh();
         },
         ...members,
+        READY_SUPPLEMENTAL(data) {
+            members.READY_SUPPLEMENTAL(data);
+            if (data.lazy_private_channels?.length) refresh();
+        },
         MESSAGE_CREATE(message) {
             if (!message.member && viewers.includes(message.author?.id)) refresh();
             members.MESSAGE_CREATE(message);
