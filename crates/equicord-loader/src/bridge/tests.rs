@@ -15046,6 +15046,8 @@ fn better_time_mention_client_side_block_hide_servers_whitelisted_emojis_and_url
         json!({"position":"guild","icon":"voice"}),
     )
     .unwrap();
+    let server = r#"{"id":"234","name":"Hide"}"#;
+    crate::api::state::ingest("GUILD_CREATE", server);
     rig.builtin("HideServers");
     let _ = rig.before(
         "equicord:context-menu-patch",
@@ -15075,11 +15077,22 @@ fn better_time_mention_client_side_block_hide_servers_whitelisted_emojis_and_url
     assert!(guild_entry(235).is_none());
     rig.after("equicord:channel-select", r#"{"channelId":"11","guildId":"234"}"#);
     assert_eq!(guild_entry(234).unwrap().owner, "Badge");
-    let indicator = extensions::visible_for_slot("server_list")
-        .into_iter()
-        .find(|entry| entry.id == "hide-servers-indicator")
-        .unwrap();
-    assert_eq!(indicator.meta["badge"], 1);
+    let indicator = || {
+        extensions::visible_for_slot("server_list")
+            .into_iter()
+            .find(|entry| entry.id == "hide-servers-indicator")
+    };
+    assert_eq!(indicator().unwrap().meta["badge"], 1);
+    crate::api::state::ingest("GUILD_DELETE", server);
+    rig.after("GUILD_DELETE", server);
+    assert!(indicator().is_none());
+    assert_eq!(
+        rig.render_ui("HideServers", "guildsList").unwrap()["text"],
+        "No hidden servers"
+    );
+    crate::api::state::ingest("GUILD_CREATE", server);
+    rig.after("GUILD_CREATE", server);
+    assert_eq!(indicator().unwrap().meta["badge"], 1);
     rig.after("equicord:channel-select", r#"{"channelId":"12","guildId":null}"#);
     assert_eq!(guild_entry(234).unwrap().meta["hideGuild"], true);
     for (event, payload) in [
