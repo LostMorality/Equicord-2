@@ -120,7 +120,7 @@ const makeGif: Equicord.NavContextMenuPatchCallback = (children, { channelId, me
         ? /^video\//i.test(attachment.content_type)
         : /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(attachment?.filename || url);
     if (!url && !attachmentId) {
-        url = message?.content?.match(/\bhttps:\/\/[^\s<>]+?\.gif(?:[?#][^\s<>]*?)?(?=[.,;:!?)\]}"'»]*(?:$|[\s>]))/i)?.[0];
+        url = message?.content?.match(/\bhttps:\/\/[^\s<>]+?\.gif(?:[?#][^\s<>]*?)?(?=\.*(?:$|[\s>,;:!?)\]}"'»]))/i)?.[0];
     }
     if (!url && !attachmentId) {
         for (const embed of message?.embeds ?? []) {

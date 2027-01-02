@@ -345,6 +345,20 @@ fn gif_maker_offers_supported_images_and_respects_the_selected_attachment() {
     );
     menu["messageId"] = json!("71");
     assert!(matches!(rig.before(event, &menu.to_string()), Some(Verdict::Replace(json)) if json.contains("Make GIF")));
+    for content in [
+        "**[clip](https://example.invalid/clip.gif)**",
+        "https://example.invalid/clip.gif,more",
+    ] {
+        crate::api::state::ingest(
+            "MESSAGE_CREATE",
+            &json!({"id":"72","channel_id":"3","content":content}).to_string(),
+        );
+        menu["messageId"] = json!("72");
+        assert!(
+            matches!(rig.before(event, &menu.to_string()), Some(Verdict::Replace(json)) if json.contains("Make GIF")),
+            "{content}"
+        );
+    }
     crate::api::state::ingest(
         "MESSAGE_CREATE",
         r#"{"id":"8","channel_id":"3","content":"https://example.invalid/clip.gif.txt"}"#,
