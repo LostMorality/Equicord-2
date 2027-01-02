@@ -108,7 +108,9 @@ function onKeyDown(event: KeyboardEvent) {
     const children: Equicord.UiNode[] = [];
     if (!edit) children.push({ type: "text", text: next.content?.slice(0, 240) || "Attachment", color: "muted" });
     children.push({ type: "input", id: edit ? `edit-${next.id}` : "reply", value: draft, multiline: true, action: "draft" });
-    if (!edit && channel.guild_id && next.author.id !== viewer) {
+    const dmToggle = (channel.type === 1 || channel.type === 3)
+        && Settings.plugins.NoReplyMention?.enabled && Settings.plugins.NoReplyMention.dmMentionToggle !== false;
+    if (!edit && (channel.guild_id || dmToggle) && next.author.id !== viewer) {
         children.push({ type: "switch", id: `ping-${next.id}`, label: "Mention author", value: mention, action: "mention" });
     }
     const body: Equicord.UiNode = { type: "stack", gap: 8, children };

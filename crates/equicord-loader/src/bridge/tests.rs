@@ -31364,6 +31364,7 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
             ui:{...equicord.ui,modals:{...equicord.ui.modals,open(options) {
                 active = options;
                 equicord.storage.set("title",options.title);
+                equicord.storage.set("body",options.body);
                 return {
                     update:opts => equicord.storage.set("title",opts.title),
                     close:() => equicord.storage.set("title","closed")
@@ -31381,6 +31382,19 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
     let up = r#"{"ctrl":true,"shift":false,"key":"up"}"#;
     assert!(matches!(rig.before("equicord:keydown", up), Some(Verdict::Drop)));
     assert_eq!(rig.storage("QuickReply")["title"], "Reply to Other");
+    assert!(!rig.storage("QuickReply")["body"].to_string().contains("Mention author"));
+    rig.after("equicord:channel-select", "{}");
+    settings_model::set("plugins.NoReplyMention.enabled", true);
+    for enabled in [false, true] {
+        settings_model::set("plugins.NoReplyMention.dmMentionToggle", enabled);
+        rig.after("equicord:channel-select", "{}");
+        rig.before("equicord:keydown", up);
+        assert_eq!(
+            rig.storage("QuickReply")["body"].to_string().contains("Mention author"),
+            enabled
+        );
+    }
+    settings_model::remove("plugins.NoReplyMention.dmMentionToggle");
     rig.before("equicord:keydown", up);
     assert_eq!(rig.storage("QuickReply")["title"], "Reply to Me");
     rig.before("equicord:keydown", r#"{"ctrl":true,"shift":false,"key":"down"}"#);
