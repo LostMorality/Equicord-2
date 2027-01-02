@@ -28015,7 +28015,7 @@ fn dragify_inserts_only_on_a_drop_in_the_same_chat() {
         .unwrap();
     settings_model::set("plugins.Dragify.enabled", true);
     rig.load("Dragify", &[
-        "((equicord) => {\n", code,
+        "((equicord, Date) => {\n", code,
         r#"
         })({
             ...equicord,
@@ -28054,11 +28054,12 @@ fn dragify_inserts_only_on_a_drop_in_the_same_chat() {
                         onMouseDownCapture({button:0, clientX:5, clientY:5, composedPath:()=>kind.startsWith("dm-") ? [row] : [row,{nativeId:"member-list"}]});
                         onMouseMoveCapture({buttons:1,composedPath:()=>[{nativeId:"composer-area", getBoundingClientRect:rect}]});
                     });
+                    equicord.gateway.on("test-elapsed", ({ms}) => equicord.storage.set("elapsed", ms));
                     equicord.gateway.on("test-switch", () => equicord.storage.set("channel","456"));
                     return () => {};
                 }
             }
-        });"#,
+        }, class extends Date { static now() { return 1800000000000 + (equicord.storage.get("elapsed") ?? 0); } });"#,
     ].concat());
     rig.pump();
     rig.after("test-drag", r#"{"kind":"member"}"#);
@@ -28104,10 +28105,15 @@ fn dragify_inserts_only_on_a_drop_in_the_same_chat() {
     rig.pump();
     assert_eq!(rig.storage("Dragify")["requested"], "/channels/rules/invites");
     assert_eq!(rig.storage("Dragify")["inserted"], "https://discord.gg/valid");
-    for _ in 0..2 {
+    for elapsed in [149, 150, 300] {
+        rig.after("test-elapsed", &json!({"ms":elapsed}).to_string());
         rig.after("test-drag", r#"{"kind":"guild"}"#);
         rig.after("equicord:mouseup", r#"{"button":0,"clientX":80,"clientY":15}"#);
         rig.pump();
+        if elapsed < 150 {
+            assert_eq!(rig.storage("Dragify")["requests"], 1);
+            continue;
+        }
         assert_eq!(rig.storage("Dragify")["inserted"], "https://discord.gg/unlimited");
         assert_eq!(rig.storage("Dragify")["requests"], 2);
     }
