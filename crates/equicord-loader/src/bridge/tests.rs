@@ -7312,6 +7312,50 @@ fn toast_context_menu_acknowledges_only_the_clicked_unread_message() {
 }
 
 #[test]
+fn toast_notifications_check_native_streamer_mode_for_each_message() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    let mut rig = Rig::new();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"private_channels":[{"id":"11","type":1}]}"#,
+    );
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name ToastNotifications\n"))
+        .unwrap();
+    settings_model::set("plugins.ToastNotifications.enabled", true);
+    rig.load(
+        "ToastNotifications",
+        &[
+            "let streaming = true; ((equicord)=>{\n",
+            code,
+            r#"
+        })({...equicord,native:{...equicord.native,streamerMode:()=>streaming}});
+        equicord.gateway.on("TEST_MODE", ({enabled})=>streaming=enabled);
+        "#,
+        ]
+        .concat(),
+    );
+    CARDS.store(true, Ordering::Relaxed);
+    let message = r#"{"channel_id":"11","author":{"id":"1","username":"nobody"},"content":"hello"}"#;
+    rig.after("MESSAGE_CREATE", message);
+    rig.after("STREAMER_MODE_UPDATE", r#"{"enabled":true}"#);
+    rig.after("TEST_MODE", r#"{"enabled":false}"#);
+    rig.after("MESSAGE_CREATE", &message.replace("hello", "visible"));
+    rig.after("TEST_MODE", r#"{"enabled":null}"#);
+    rig.after("MESSAGE_CREATE", message);
+    CARDS.store(false, Ordering::Relaxed);
+    state::reset();
+    assert_eq!(
+        card::drain().into_iter().map(|c| c.body).collect::<Vec<_>>(),
+        ["visible"]
+    );
+}
+
+#[test]
 fn toast_notifications_stop_treating_a_blocked_user_as_a_friend() {
     use crate::api::state;
     use crate::plugin_api::notifications::{CARDS, card};

@@ -258,7 +258,10 @@ definePlugin({
             if (ignoredUsers.includes(msg.author.id)) return;
             const currentStatus = selfStatus || PresenceStore.getStatus()?.status || "online";
             if (settings.store.respectDoNotDisturb && currentStatus === "dnd") return;
-            if (settings.store.disableInStreamerMode && (streamerModeEnabled || Boolean(getLegacyUserSetting("streamer_mode", false)))) return;
+            if (settings.store.disableInStreamerMode) {
+                const streaming = equicord.native.streamerMode?.() ?? (streamerModeEnabled || getLegacyUserSetting("streamer_mode", false));
+                if (streaming) return;
+            }
 
             const ch = ChannelStore.getChannel(msg.channel_id);
             if (!ch) return;
