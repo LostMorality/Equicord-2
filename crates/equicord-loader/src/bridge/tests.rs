@@ -288,6 +288,35 @@ fn a_source_follows_its_header_and_stored_switch() {
 }
 
 #[test]
+fn image_menus_skip_unrelated_media_on_emoji_and_sticker_clicks() {
+    let mut rig = Rig::new();
+    crate::api::state::reset();
+    for plugin in ["GifMaker", "GifCollections", "ImageZoom", "RemixRevived", "FileUpload"] {
+        rig.builtin(plugin);
+    }
+    rig.pump();
+    crate::api::state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"4","channel_id":"3","attachments":[{"id":"5","filename":"clip.png","url":"https://example.invalid/clip.png"}]}"#,
+    );
+    for nav in ["message", "image-context"] {
+        for target in ["attachmentId", "stickerId", "emojiId"] {
+            let mut menu = json!({"navId":nav,"navIds":[nav],"channelId":"3","messageId":"4","children":[]});
+            menu[target] = json!("5");
+            let verdict = rig.before(crate::plugin_api::context_menu::PATCH_EVENT, &menu.to_string());
+            for action in ["file-upload", "add-to-collection", "vc-gifmaker", "vc-zoom", "vc-remix"] {
+                assert_eq!(
+                    matches!(&verdict, Some(Verdict::Replace(data)) if data.contains(action)),
+                    target == "attachmentId",
+                    "{nav} {target} {action}"
+                );
+            }
+        }
+    }
+    crate::api::state::reset();
+}
+
+#[test]
 fn gif_maker_offers_supported_images_and_respects_the_selected_attachment() {
     let mut rig = Rig::new();
     crate::api::state::reset();

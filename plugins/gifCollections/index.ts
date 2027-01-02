@@ -553,7 +553,8 @@ function openCreateCollectionModal(gif?: GifEntry): void {
 }
 
 const addCollectionPatch: NavContextMenuPatchCallback = (children, context) => {
-    const { navId, emojiId, gif, pickerOwner } = context;
+    const { navId, emojiId, stickerId, gif, pickerOwner } = context;
+    if (emojiId || stickerId) return;
     if (gif && pickerOwner === "GifCollections") {
         const match = /^gc-(\d+)-(\d+)$/.exec(gif.id);
         if (!match || Number(match[1]) !== revision) return;
@@ -567,7 +568,7 @@ const addCollectionPatch: NavContextMenuPatchCallback = (children, context) => {
         ? normalizeGif({ ...gif, id: undefined, src }) : null;
     if (navId === "gif-picker" && !picked) return;
     const { channelId, messageId, attachmentId, message: msg } = imageTarget(context);
-    if (navId === "image-context" && (!channelId || !(messageId || context.messageId) || emojiId)) return;
+    if (navId === "image-context" && (!channelId || !(messageId || context.messageId))) return;
     const token = generation;
     if (msg) {
         const media = msg.attachments?.some((file: Record<string, any>) => isMediaAttachment(file, attachmentId));

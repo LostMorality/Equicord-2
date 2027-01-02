@@ -8,9 +8,9 @@ interface Attachment {
     proxy_url?: string;
 }
 
-export function imageTarget({ channelId, messageId, attachmentId, emojiId }: Equicord.ContextMenuContext) {
+export function imageTarget({ channelId, messageId, attachmentId, emojiId, stickerId }: Equicord.ContextMenuContext) {
     if (!channelId && attachmentId) channelId = SelectedChannelStore.getChannelId() ?? undefined;
-    if (!channelId || emojiId) return { channelId, messageId, attachmentId, message: undefined };
+    if (!channelId || emojiId || stickerId) return { channelId, messageId, attachmentId, message: undefined };
     const target = messageId ? MessageStore.getMessage(channelId, messageId)
         : attachmentId ? MessageStore.getMessages(channelId).find(msg =>
             (msg.message_snapshots?.[0]?.message ?? msg).attachments?.some((file: Attachment) => file.id === attachmentId)

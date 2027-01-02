@@ -1009,6 +1009,7 @@ definePlugin({
 
     contextMenus: {
         "message": (children, context) => {
+            if (context.emojiId || context.stickerId) return;
             const { message: msg, attachmentId } = imageTarget(context);
             if (msg && !msg.attachments?.length && !msg.embeds?.length) return;
             const row = { id: "file-upload", label: `Upload to ${getServiceLabel()}`, onClick: (event: Equicord.UiClickEvent) => handleContextUpload(event, attachmentId) };
@@ -1016,7 +1017,8 @@ definePlugin({
             if (group) group.push(row);
             else children.push([row]);
         },
-        "image-context": (children, { attachmentId }) => {
+        "image-context": (children, { attachmentId, emojiId, stickerId }) => {
+            if (emojiId || stickerId) return;
             children.push([{ id: "file-upload", label: `Upload to ${getServiceLabel()}`, onClick: (event: Equicord.UiClickEvent) => handleContextUpload(event, attachmentId) }]);
         },
         "channel-attach": (children, { channelId }) => {
