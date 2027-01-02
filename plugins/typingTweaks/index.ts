@@ -89,6 +89,11 @@ function refresh() {
     });
 }
 
+function refreshRoles({ guild_id, id }: Record<string, any>) {
+    const channel = typing.current;
+    if (channel && typing.channels.has(channel) && ChannelStore.getChannel(channel)?.guild_id === (guild_id ?? id)) refresh();
+}
+
 migratePluginToSettings(true, "TypingTweaks", "AmITyping", "amITyping");
 
 definePlugin({
@@ -99,7 +104,14 @@ definePlugin({
     isVencord: true,
     isModified: true,
     settings,
-    gateway: typing.gateway,
+    gateway: {
+        ...typing.gateway,
+        GUILD_CREATE: refreshRoles,
+        GUILD_UPDATE: refreshRoles,
+        GUILD_ROLE_CREATE: refreshRoles,
+        GUILD_ROLE_UPDATE: refreshRoles,
+        GUILD_ROLE_DELETE: refreshRoles,
+    },
     start: refresh,
     stop() {
         typing.clear();

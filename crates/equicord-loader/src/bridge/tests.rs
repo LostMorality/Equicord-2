@@ -4505,6 +4505,17 @@ fn typing_tweaks_group_names_and_follow_the_active_composer() {
         r#"{"guild_id":"10","user":{"id":"101"},"nick":null}"#,
     );
     assert_eq!(typing_tweaks::current_state().users[0].name, "nobody");
+    let recolored = r#"{"guild_id":"10","role":{"id":"2","position":1,"color":255}}"#;
+    state::ingest("GUILD_ROLE_UPDATE", recolored);
+    rig.after("GUILD_ROLE_UPDATE", recolored);
+    assert_eq!(
+        typing_tweaks::current_state().users[0].role_color.as_deref(),
+        Some("#0000ff")
+    );
+    let deleted = r#"{"guild_id":"10","role_id":"2"}"#;
+    state::ingest("GUILD_ROLE_DELETE", deleted);
+    rig.after("GUILD_ROLE_DELETE", deleted);
+    assert_eq!(typing_tweaks::current_state().users[0].role_color, None);
     let key = "plugins.TypingTweaks.amITyping";
     settings_model::set(key, true);
     rig.engine.handle(Task::Setting(key.into()));
