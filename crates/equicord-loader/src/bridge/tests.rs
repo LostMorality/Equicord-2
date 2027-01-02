@@ -13020,7 +13020,9 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
             native: {...equicord.native, openChannel: id => equicord.storage.set("opened",id)},
             ui: {...equicord.ui, modals:{...equicord.ui.modals, open(opts) {
                 Promise.resolve().then(() => opts.onAction("query", "friends &game &TEAM &gam"));
-                return {native:true,close:opts.onClose,update({body}) {
+                return {native:true,close() {
+                    equicord.storage.set("closed", (equicord.storage.get("closed") ?? 0) + 1);
+                },update({body}) {
                     const rows = body.children[1].children.map(row => row.action);
                     if (!rows.includes("dm:2")) return;
                     equicord.storage.set("results",rows);
@@ -13036,6 +13038,8 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
     let saved = rig.storage(plugin);
     assert_eq!(saved["results"], json!(["dm:1", "dm:2", "dm:4"]));
     assert_eq!(saved["opened"], "12");
+    rig.click("header_bar", plugin, plugin, json!({}));
+    assert_eq!(rig.storage(plugin)["closed"], 2);
 }
 
 #[test]
@@ -13073,7 +13077,7 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
                     ? {id, type:1, recipient_ids:["1"]}
                     : {name:id.startsWith("other") ? "test" : "Test " + id, guild_id:id === "hidden" ? "30" : id === "current" ? "40" : "50"},
                 user: id => id === "1" ? {global_name:"Nobody", username:"testuser"} : undefined,
-                frecency: () => undefined,
+                frecency: () => equicord.storage.get("synced"),
                 loadFrecency: async () => ({guildAndChannelFrecency:{guildAndChannels:{
                     "100000000000000001":{totalUses:1}, "100000000000000003":{totalUses:40},
                     hidden:{totalUses:99}, current:{totalUses:95},
@@ -13082,9 +13086,10 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
                 }}})
             },
             ui: {...equicord.ui, modals:{...equicord.ui.modals, open(opts) {
+                equicord.gateway.on("test:sync", data => equicord.storage.set("synced", data));
                 equicord.storage.set("initial", opts.body.children[1].children[0].action ?? "empty");
                 Promise.resolve().then(() => opts.onAction("query", "Test"));
-                return {native:true,update({body}) {
+                return {native:true,close() { opts.onClose(); equicord.storage.set("closed", true); },update({body}) {
                     const rows = body.children[1].children.map(row => row.action);
                     equicord.storage.set(body.children[0].value,rows);
                     if (rows.includes("open:zero")) opts.onAction("query", "test");
@@ -13112,6 +13117,19 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
             "open:zero"
         ])
     );
+    rig.after(
+        "test:sync",
+        r#"{"guildAndChannelFrecency":{"guildAndChannels":{"other20":{"totalUses":75},"z":{"totalUses":110}}}}"#,
+    );
+    rig.after("USER_SETTINGS_PROTO_UPDATE", r#"{"settings":{"type":1}}"#);
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["test"], saved["test"]);
+    rig.after("USER_SETTINGS_PROTO_UPDATE", r#"{"settings":{"type":2}}"#);
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["test"], json!(["open:other20"]));
+    rig.after("READY", "{}");
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["closed"], true);
 }
 
 #[test]
