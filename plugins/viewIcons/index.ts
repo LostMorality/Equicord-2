@@ -239,7 +239,7 @@ definePlugin({
                 type: "button", id: "avatar", label: "View Avatar", size: "small",
                 action: userAvatar(userId, user),
             }];
-            const banner = profile?.user_profile?.banner ?? user.banner;
+            const banner = profile?.user_profile?.banner === undefined ? user.banner : profile.user_profile.banner;
             if (banner) children.push({
                 type: "button", id: "banner", label: "View Banner", size: "small",
                 action: assetUrl(`banners/${userId}`, banner),

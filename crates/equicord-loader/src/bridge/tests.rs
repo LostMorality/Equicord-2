@@ -44071,7 +44071,9 @@ fn view_icons_opens_animated_profile_banners_and_group_icons_in_image_modals() {
             r#"
     })({...equicord,stores:{...equicord.stores,activeChannelId:()=>"123",
         channel:id=>id==="321"?{guild_id:"88"}:{type:3,icon:"group"},
-        profile:(_,guild)=>guild==="88"?{guild_member:{avatar:"member"}}:{user:{avatar:"photo"},user_profile:{banner:"a_banner"}}},
+        profile:(id,guild)=>guild==="88"?{guild_member:{avatar:"member"}}:
+            id==="848339671629299742"?{user:{avatar:"photo",banner:"old"},user_profile:{banner:null}}:
+            {user:{avatar:"photo"},user_profile:{banner:"a_banner"}}},
         RestAPI:{get:async()=>{equicord.storage.set("requested",true);return {body:{}};}},
         ui:{...equicord.ui,overlay:{viewport:()=>equicord.storage.get("server") ? {width:1600,height:520} :
             equicord.storage.get("image") ? {width:496,height:640} : {width:1600,height:900}},
@@ -44099,6 +44101,11 @@ fn view_icons_opens_animated_profile_banners_and_group_icons_in_image_modals() {
     assert!(view_icon_action(user, true, "avatar").is_none());
     assert!(view_icon_action(user + 1, false, "avatar").is_none());
     assert!(view_icon_action(user, false, "host").is_none());
+    let cleared = 848339671629299742;
+    test_sections(cleared, false);
+    rig.pump();
+    assert!(view_icon_action(cleared, false, "avatar").is_some());
+    assert!(view_icon_action(cleared, false, "banner").is_none());
     assert!(
         section["children"][0]["action"]
             .as_str()
