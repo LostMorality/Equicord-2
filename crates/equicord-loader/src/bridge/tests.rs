@@ -20554,14 +20554,18 @@ fn markdown_tables_pad_single_cell_rows_without_shifting_wrapped_text() {
         "MarkdownTables",
         11,
         26,
-        json!({"content":"A | B\n--- | ---\n| first |\nsecond | detail\nwrapped\n| third |"}),
+        json!({"content":"A | B\n--- | ---\n| first |\nsecond | **detail**\nwrapped <@1>\n| third |"}),
     );
     assert_valid_ui_node(&table, "MarkdownTables");
     let rows = &table["children"][0]["children"];
     assert_eq!(rows.as_array().unwrap().len(), 7);
     assert_eq!(rows[2]["children"][0]["children"][0]["text"], "first");
     assert_eq!(rows[2]["children"][1]["children"][0]["text"], "");
-    assert_eq!(rows[4]["children"][1]["children"][0]["text"], "detail\nwrapped");
+    let lines = &rows[4]["children"][1]["children"][0]["children"];
+    assert_eq!(lines[0]["text"], "detail");
+    assert_eq!(lines[0]["weight"], 600);
+    assert_eq!(lines[1]["children"][0]["text"], "wrapped ");
+    assert_eq!(lines[1]["children"][1]["userId"], "1");
     assert_eq!(rows[6]["children"][0]["children"][0]["text"], "third");
 }
 

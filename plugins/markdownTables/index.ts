@@ -2,7 +2,7 @@ import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory 
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
-import { inlineMarkdown } from "@utils/inlineMarkdown";
+import { inlineMarkdown, messageMarkdown } from "@utils/inlineMarkdown";
 import definePlugin, { OptionType } from "@utils/types";
 
 import { parseTables } from "./parser";
@@ -57,7 +57,7 @@ definePlugin({
                     const cell = row[column] ?? "";
                     const heading = header && !index;
                     const { nodes, width } = cell.includes("\n") ? {
-                        nodes: [{ type: "markdown" as const, text: cell, size: 13, weight: heading ? 600 : 400 }],
+                        nodes: [messageMarkdown(cell, guildId, mentions, 13)],
                         width: Math.max(...cell.split("\n").map(line => line.length * 8)),
                     } : inlineMarkdown(cell, { guildId, roles, mentions, size: 13, header: heading });
                     widths[column] = Math.min(240, Math.max(widths[column], width + 8));
