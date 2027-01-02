@@ -12600,7 +12600,7 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
             RestAPI: {post: async () => {throw new Error("unexpected DM creation");}},
             native: {...equicord.native, openChannel: id => equicord.storage.set("opened",id)},
             ui: {...equicord.ui, modals:{...equicord.ui.modals, open(opts) {
-                Promise.resolve().then(() => opts.onAction("query", "&game &TEAM &gam"));
+                Promise.resolve().then(() => opts.onAction("query", "friends &game &TEAM &gam"));
                 return {native:true,close:opts.onClose,update({body}) {
                     const rows = body.children[1].children.map(row => row.action);
                     if (!rows.includes("dm:2")) return;
@@ -19477,8 +19477,25 @@ fn friend_tags_search_combines_tags_and_limits_results_to_friends_and_dms() {
         .to_string(),
     );
     let plugin = "FriendTags";
+    crate::api::datastore::set(
+        None,
+        "vc-friendtags-tags".into(),
+        json!(
+            json!([
+                {"tagName":"Team","userIds":["200", "300"]},
+                {"tagName":"TEAM","userIds":["300", "301"]}
+            ])
+            .to_string()
+        ),
+    )
+    .unwrap();
     rig.builtin(plugin);
     rig.pump();
+    rig.ui_action(plugin, "findFriends", "find", Some("&team"));
+    let team = rig.render_ui(plugin, "findFriends").unwrap().to_string();
+    for action in ["dm:200", "dm:300", "dm:301"] {
+        assert_eq!(team.matches(action).count(), 1, "{team}");
+    }
     for (tag, ids) in [("games", "200,300,301,999"), ("work", "200")] {
         rig.ui_action(plugin, "tagConfiguration", "tag-name", Some(tag));
         rig.ui_action(plugin, "tagConfiguration", "add", None);

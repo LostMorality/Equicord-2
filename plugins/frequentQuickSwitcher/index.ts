@@ -61,7 +61,7 @@ function openFrequentSwitcher(): void {
     let tags: Record<string, string[]> | undefined;
     const buildBody = (): Equicord.UiNode => {
         const q = query.trim().toLowerCase();
-        const tagged = q.startsWith("&") ? tags : undefined;
+        const tagged = q.includes("&") ? tags : undefined;
         const results = tagged
             ? queryTaggedUsers(tagged, q).slice(0, MAX_RESULTS).map(item => ({
                 id: item.userId,
