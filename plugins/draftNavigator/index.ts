@@ -214,6 +214,8 @@ definePlugin({
         CHANNEL_CREATE: refreshDrafts,
         CHANNEL_UPDATE: refreshDrafts,
         CHANNEL_DELETE: refreshDrafts,
+        CHANNEL_RECIPIENT_ADD: refreshDrafts,
+        CHANNEL_RECIPIENT_REMOVE: refreshDrafts,
         THREAD_LIST_SYNC: refreshDrafts,
         THREAD_CREATE: refreshDrafts,
         THREAD_UPDATE: refreshDrafts,

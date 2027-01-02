@@ -431,6 +431,8 @@ pub fn interested(event: &str) -> bool {
             | "CHANNEL_CREATE"
             | "CHANNEL_UPDATE"
             | "CHANNEL_DELETE"
+            | "CHANNEL_RECIPIENT_ADD"
+            | "CHANNEL_RECIPIENT_REMOVE"
             | "CHANNEL_UNREAD_UPDATE"
             | "PASSIVE_UPDATE_V1"
             | "PASSIVE_UPDATE_V2"
@@ -1299,6 +1301,40 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             state
                 .voice_states
                 .retain(|_, voice| voice.guild.as_deref() != Some(id) && !removed_channels.contains(&voice.channel));
+        }
+        "CHANNEL_RECIPIENT_ADD" | "CHANNEL_RECIPIENT_REMOVE" => {
+            let user = &data["user"];
+            let (Some(id), Some(uid)) = (data["channel_id"].as_str(), user["id"].as_str()) else {
+                return;
+            };
+            let Some((None, raw)) = state.channels.get_mut(id) else {
+                return;
+            };
+            let Ok(mut channel) = serde_json::from_str::<Value>(raw) else {
+                return;
+            };
+            if channel["type"] != 3 {
+                return;
+            }
+            let added = event == "CHANNEL_RECIPIENT_ADD";
+            if !channel["recipient_ids"].is_array() {
+                channel["recipient_ids"] = json!([]);
+            }
+            for (key, value) in [("recipient_ids", &user["id"]), ("recipients", user)] {
+                let Some(list) = channel.get_mut(key).and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                let matches = |item: &Value| item == uid || item["id"] == uid;
+                if !added {
+                    list.retain(|item| !matches(item));
+                } else if !list.iter().any(matches) {
+                    list.push(value.clone());
+                }
+            }
+            *raw = compact(&channel);
+            if added && user["username"].is_string() {
+                record_user(state, user);
+            }
         }
         "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
             let mut data = data;
@@ -3352,6 +3388,29 @@ mod tests {
         assert_eq!(client.unread_messages(vec![]).get("11").unwrap().len(), 1);
         client.read_states.ack(&json!({"channel_id":"11","message_id":"12"}));
         assert!(client.unread_messages(cached).is_empty());
+    }
+
+    #[test]
+    fn group_dm_recipient_changes_keep_id_only_channels_in_sync() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest("CHANNEL_CREATE", r#"{"id":"44","type":3,"recipient_ids":["7"]}"#);
+        let data = r#"{"channel_id":"44","user":{"id":"1","username":"nobody"}}"#;
+        for (event, ids) in [
+            ("CHANNEL_RECIPIENT_ADD", json!(["7", "1"])),
+            ("CHANNEL_RECIPIENT_ADD", json!(["7", "1"])),
+            ("CHANNEL_RECIPIENT_REMOVE", json!(["7"])),
+        ] {
+            ingest(event, data);
+            let channel: Value = serde_json::from_str(&query_json("channel", "44", "")).unwrap();
+            assert_eq!(channel["recipient_ids"], ids);
+            assert!(channel.get("recipients").is_none());
+        }
+        assert_eq!(
+            serde_json::from_str::<Value>(&query_json("user", "1", "")).unwrap()["username"],
+            "nobody"
+        );
+        reset();
     }
 
     #[test]

@@ -31698,7 +31698,8 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
     state::reset();
     state::ingest(
         "READY",
-        r#"{"user":{"id":"1"},"users":[{"id":"7","global_name":"Ada"}]}"#,
+        r#"{"user":{"id":"1"},"users":[{"id":"7","global_name":"Ada"}],
+            "private_channels":[{"id":"44","type":3,"recipients":[{"id":"9","username":"Lin"}]}]}"#,
     );
     let plugin = "DraftNavigator";
     let (_, code) = BUILTIN
@@ -31730,7 +31731,7 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
                     "12":{type:0,name:"general",guild_id:"20",parent_id:"21"},
                     "21":{name:"Planning"},
                     "33":{type:1,recipient_ids:["7"]},
-                    "44":{type:3,recipients:[{id:"9",username:"Lin"}]},
+                    "44":equicord.stores.channel("44"),
                 })[id]},
             ui: {...equicord.ui, modals: {...equicord.ui.modals, open(options) {
                 modal = options;
@@ -31775,6 +31776,17 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
         let result = &rig.storage(plugin)["result"];
         assert_eq!(result[0], "1 of 4 drafts", "{query}: {result}");
         assert_eq!(result[1][0][0], name);
+    }
+    for (event, expected) in [
+        ("CHANNEL_RECIPIENT_ADD", "Lin, nobody"),
+        ("CHANNEL_RECIPIENT_ADD", "Lin, nobody"),
+        ("CHANNEL_RECIPIENT_REMOVE", "Lin"),
+    ] {
+        let data = r#"{"channel_id":"44","user":{"id":"8","username":"nobody"}}"#;
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+        assert_eq!(rig.storage(plugin)["result"][1][0][0], expected);
     }
     rig.after("test:filter", r#"{"query":"new name"}"#);
     rig.pump();
