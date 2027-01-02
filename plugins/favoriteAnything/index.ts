@@ -167,6 +167,10 @@ function persistFavorites(): void {
     publishFavorites();
 }
 
+function isGif(item: Record<string, any>) {
+    return item.content_type === "image/gif" || /\.gif(?:[?#]|$)/i.test(item.url) || /\.gif(?:[?#]|$)/i.test(item.proxy_url);
+}
+
 function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: string): FavoriteEntry[] {
     const msg = rawMsg?.message_snapshots?.[0]?.message ?? rawMsg;
     if (!msg) return [];
@@ -187,7 +191,7 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
 
     for (const a of msg.attachments ?? []) {
         if (attachmentId && String(a?.id) !== attachmentId) continue;
-        if (a?.content_type === "image/gif" || /\.gif(?:[?#]|$)/i.test(a?.url)) continue;
+        if (!a || isGif(a)) continue;
         const file = !/^(?:image|video)\//.test(a?.content_type ?? "") && !/\.(?:avif|jpe?g|png|webp|webm|mp4)$/i.test(a?.filename);
         add(a?.url || a?.proxy_url, a?.filename, {
             attachmentId: file ? a?.id : undefined,
@@ -242,10 +246,10 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
         for (const c of nodes) {
             if (!c || typeof c !== "object") continue;
             // Components V2 File (type 13) / Media Gallery (type 12)
-            if (c.file?.url) add(c.file.url, c.name || c.file.filename, {
+            if (c.file?.url && !isGif(c.file)) add(c.file.url, c.name || c.file.filename, {
                 attachmentId: c.id, size: c.size, contentType: c.file.content_type, description: c.description,
             });
-            if (c.media?.url) add(c.media.url, c.description, {
+            if (c.media?.url && !isGif(c.media)) add(c.media.url, c.description, {
                 preview: c.media.proxy_url, width: c.media.width, height: c.media.height,
                 format: c.media.content_type?.startsWith("video/") ? 2 : 1,
             });
@@ -471,9 +475,9 @@ definePlugin({
 
         addMessageAccessory("FavoriteAnything", ({ message, messageId }) => {
             embedButtons.delete(messageId);
-            const embeds = message.message_snapshots?.[0]?.message?.embeds ?? message.embeds;
-            if (!Array.isArray(embeds) || !embeds.length) return null;
-            const items = extractEntries({ embeds }).filter(item => URL.parse(item.url)?.protocol === "https:");
+            const { attachments, embeds, components } = message.message_snapshots?.[0]?.message ?? message;
+            if (!attachments?.length && !embeds?.length && !components?.length) return null;
+            const items = extractEntries({ attachments, embeds, components }).filter(item => URL.parse(item.url)?.protocol === "https:");
             if (!items.length) return null;
             const buttons = new Map<string, FavoriteEntry>();
             const saved = new Set(favorites.map(entryKey));

@@ -26193,7 +26193,7 @@ fn favorite_anything_refreshes_expiring_links_in_batches() {
 }
 
 #[test]
-fn favorite_anything_stars_only_the_selected_forwarded_embed() {
+fn favorite_anything_stars_only_the_selected_forwarded_media() {
     let mut rig = Rig::new();
     let plugin = "FavoriteAnything";
     let (_, code) = BUILTIN
@@ -26229,15 +26229,37 @@ fn favorite_anything_stars_only_the_selected_forwarded_embed() {
         {"image":{"url":"https://example.invalid/a.png"}},
         {"thumbnail":{"url":"https://example.invalid/ignore.png"}},
         {"video":{"url":"https://example.invalid/clip.mp4","proxy_url":"https://example.invalid/video.webm","width":200,"height":240}}
+    ],"components":[
+        {"type":12,"items":[
+            {"media":{"url":"https://example.invalid/animation","content_type":"image/gif"}},
+            {"media":{"url":"https://example.invalid/gallery.GIF?size=128"}},
+            {"media":{"url":"https://example.invalid/still.png","content_type":"image/png"}}
+        ]},
+        {"type":13,"file":{"url":"https://example.invalid/original","proxy_url":"https://example.invalid/file.gif"}}
     ]}}]});
     let node = rig.message_accessory(plugin, 31, 32, message.clone());
     assert_valid_ui_node(&node, plugin);
-    assert_eq!(node["children"].as_array().unwrap().len(), 4);
+    assert_eq!(node["children"].as_array().unwrap().len(), 5);
+    assert_eq!(node["children"][4]["label"], "still.png");
+    let plain = rig.message_accessory(
+        plugin,
+        31,
+        33,
+        json!({"attachments":[
+            {"id":"1","url":"https://example.invalid/photo.png","content_type":"image/png"},
+            {"id":"2","url":"https://example.invalid/animated.gif"},
+            {"id":"3","url":"https://example.invalid/report.txt","content_type":"text/plain"}
+        ]}),
+    );
+    assert_eq!(plain["children"].as_array().unwrap().len(), 2);
+    assert_eq!(plain["children"][1]["label"], "report.txt");
     for (index, selected, id, src, format) in [
         (1, true, "mosaic.png", "preview.png", 1),
         (1, false, "mosaic.png", "preview.png", 1),
         (2, true, "watch", "poster.png", 1),
         (2, false, "watch", "poster.png", 1),
+        (4, true, "still.png", "still.png", 1),
+        (4, false, "still.png", "still.png", 1),
         (3, true, "clip.mp4", "video.webm", 2),
     ] {
         let row = rig.message_accessory(plugin, 31, 32, message.clone());
