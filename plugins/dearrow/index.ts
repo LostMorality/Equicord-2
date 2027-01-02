@@ -235,6 +235,12 @@ definePlugin({
         toggledState.clear();
     },
 
+    gateway: {
+        READY() {
+            toggledState.clear();
+        },
+    },
+
     gatewayBefore: {
         MESSAGE_CREATE(data: Record<string, any>) {
             if (applyDearrow(data)) return data;

@@ -11832,6 +11832,13 @@ fn dearrow_restores_the_latest_embed_without_reverting_unrelated_fields() {
     rig.pump();
     assert_eq!(rig.storage(plugin)["all"], msg["embeds"]);
     settings_model::remove(automatic);
+    let ready = r#"{"user":{"id":"848339671629299742","username":"thororen"}}"#;
+    crate::api::state::ingest("READY", ready);
+    rig.after("READY", ready);
+    crate::plugin_api::message_accessories::invalidate("33", "883");
+    let row = rig.message_accessory(plugin, 33, 883, msg);
+    assert_eq!(row["children"][0]["label"], "Restore original 1");
+    assert_eq!(row["children"][1]["label"], "Restore original 2");
     crate::api::state::reset();
 }
 
