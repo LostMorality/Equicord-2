@@ -83,20 +83,25 @@ export function memberRoleEvents(
         if (event === "GUILD_CREATE" || memberRoles.size !== count) refresh();
     }
 
-    return {
-        READY() {
+    function ready({ guilds, merged_members }: Record<string, any>, event: string) {
+        let changed = event === "READY";
+        if (changed) {
             memberRoles.clear();
             nicknames?.clear();
-            refresh();
-        },
-        READY_SUPPLEMENTAL({ guilds, merged_members }) {
-            if (!Array.isArray(guilds)) return;
-            let changed = false;
+        }
+        if (Array.isArray(guilds)) {
             for (const [index, guild] of guilds.entries()) {
-                if (guild?.id && updateMembers(guild.id, merged_members?.[index], guild.voice_states)) changed = true;
+                if (!guild?.id) continue;
+                if (updateMembers(guild.id, guild.members, guild.voice_states)) changed = true;
+                if (updateMembers(guild.id, merged_members?.[index])) changed = true;
             }
-            if (changed) refresh();
-        },
+        }
+        if (changed) refresh();
+    }
+
+    return {
+        READY: ready,
+        READY_SUPPLEMENTAL: ready,
         PASSIVE_UPDATE_V1({ guild_id, members, voice_states }) {
             if (updateMembers(guild_id, members, voice_states)) refresh();
         },

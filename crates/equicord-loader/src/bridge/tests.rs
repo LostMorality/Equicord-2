@@ -10372,7 +10372,10 @@ fn no_reply_mention_sets_pending_defaults() {
     rig.after(
         "READY",
         &json!({
-            "guilds": [{ "id": "g1", "members": [{ "user": { "id": "300" }, "roles": ["900"] }] }],
+            "guilds": [{
+                "id": "g1", "members": [{ "user": { "id": "300" }, "roles": ["900"] }],
+                "voice_states": [{"user_id":"2","member":{"roles":["900"]}}]
+            }],
             "merged_members": [[{ "user_id": "500", "roles": ["900"] }]]
         })
         .to_string(),
@@ -10389,6 +10392,7 @@ fn no_reply_mention_sets_pending_defaults() {
             "m4" => "500",
             "m5" => "600",
             "m7" => "1",
+            "m8" => "2",
             _ => unreachable!(),
         };
         let reply = json!({
@@ -10405,6 +10409,8 @@ fn no_reply_mention_sets_pending_defaults() {
     assert_eq!(reply_to(&mut rig, "m1", false), true);
     assert_eq!(reply_to(&mut rig, "m2", false), true);
     assert_eq!(reply_to(&mut rig, "m3", false), false);
+    rig.after("MESSAGE_CREATE", r#"{"id":"m8","guild_id":"g1","author":{"id":"2"}}"#);
+    assert_eq!(reply_to(&mut rig, "m8", false), true);
     assert_eq!(reply_to(&mut rig, "m1", true), false);
     assert_eq!(reply_to(&mut rig, "m3", true), false);
     settings_model::set("plugins.NoReplyMention.inverseShiftReply", true);
@@ -23047,6 +23053,31 @@ fn incoming_message_updates_replace_the_matching_local_visual_fields() {
 }
 
 #[test]
+fn role_color_everywhere_reads_merged_and_voice_members_on_ready() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    settings_model::set("plugins.RoleColorEverywhere.chatMentions", true);
+    settings_model::set("plugins.MentionAvatars.enabled", false);
+    rig.builtin("RoleColorEverywhere");
+    let ready = json!({
+        "user":{"id":"848339671629299742"},
+        "guilds":[{"id":"21","roles":[
+            {"id":"11","position":1,"color":255},{"id":"12","position":2,"color":65536}
+        ],"voice_states":[{"user_id":"2","channel_id":"25","member":{"roles":["12"]}}]}],
+        "merged_members":[[{"user_id":"1","roles":["11"]}]]
+    })
+    .to_string();
+    state::ingest("READY", &ready);
+    rig.after("READY", &ready);
+    let message = json!({"guild_id":"21","content":"<@1> <@2>"});
+    let view = rig.message_accessory("RoleColorEverywhere", 22, 40, message);
+    assert_eq!(view["children"][0]["children"][0]["color"], "#0000ff");
+    assert_eq!(view["children"][1]["children"][0]["color"], "#010000");
+    state::reset();
+}
+
+#[test]
 fn role_color_everywhere_shares_mention_colors_with_avatars() {
     use crate::plugin_api::{extensions, message_accessories};
     let mut rig = Rig::new();
@@ -32916,6 +32947,18 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
     settings_model::put("plugins.NoReplyMention.roleList", json!("123456789012345678"));
     settings_model::put("plugins.NoReplyMention.shouldPingListed", json!(false));
     rig.after("test:guild", "{}");
+    rig.after(
+        "READY",
+        r#"{"guilds":[{"id":"20"}],"merged_members":[[{"user_id":"12","roles":[]}]]}"#,
+    );
+    rig.before("equicord:keydown", up);
+    rig.after("test:action", r#"{"action":"draft","value":"no listed role"}"#);
+    rig.after("test:action", r#"{"action":"submit"}"#);
+    assert_eq!(
+        rig.storage("QuickReply")["reply"]["body"]["allowed_mentions"]["replied_user"],
+        true
+    );
+    rig.after("READY", "{}");
     rig.before("equicord:keydown", up);
     rig.after("test:action", r#"{"action":"draft","value":"role exception"}"#);
     rig.after("test:action", r#"{"action":"submit"}"#);

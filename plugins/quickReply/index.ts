@@ -32,6 +32,7 @@ const settings = definePluginSettings({
     },
 });
 
+const roleEvents = memberRoleEvents();
 const mac = getDebugInfo?.()?.os === "macos";
 let modal: Equicord.CustomModalHandle | undefined;
 let target: Record<string, any> | undefined;
@@ -206,10 +207,10 @@ definePlugin({
         close();
     },
     gateway: {
-        ...memberRoleEvents(),
+        ...roleEvents,
         "equicord:channel-select": close,
-        READY() {
-            memberRoles.clear();
+        READY(data, event) {
+            roleEvents.READY(data, event);
             close();
         },
         MESSAGE_DELETE({ id }: { id: string }) {

@@ -37,6 +37,7 @@ const settings = definePluginSettings({
     },
 });
 
+const roleEvents = memberRoleEvents();
 const MAX_CACHE = 2000;
 const msgAuthors = new Map<string, { authorId: string; guildId?: string }>();
 
@@ -113,16 +114,10 @@ definePlugin({
     },
 
     gateway: {
-        ...memberRoleEvents(),
-        READY(data: { guilds?: { id?: string; members?: unknown }[]; merged_members?: unknown[] }) {
+        ...roleEvents,
+        READY(data, event) {
             msgAuthors.clear();
-            memberRoles.clear();
-            if (Array.isArray(data?.guilds)) {
-                for (const [index, g] of data.guilds.entries()) {
-                    recordGuildMembers(g?.id, g?.members);
-                    recordGuildMembers(g?.id, data.merged_members?.[index]);
-                }
-            }
+            roleEvents.READY(data, event);
         },
         GUILD_CREATE(g: { id?: string; members?: unknown }) {
             recordGuildMembers(g?.id, g?.members);
