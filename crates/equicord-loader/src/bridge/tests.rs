@@ -42458,6 +42458,8 @@ fn server_search_filters_guilds_and_direct_messages_before_navigating() {
                 Promise.resolve().then(()=>{
                     opts.onAction("search","Test Guild");
                     opts.onAction("search","GUILD cha");
+                    opts.onAction("search","@pal");
+                    opts.onAction("search","@updated");
                     opts.onAction("search","@nobody");
                     opts.onAction("open:4");
                 });
@@ -42476,9 +42478,16 @@ fn server_search_filters_guilds_and_direct_messages_before_navigating() {
     assert_eq!(data["Test Guild"], json!(["open:6"]));
     state::ingest("CHANNEL_UPDATE", r#"{"id":"2","position":0}"#);
     state::ingest("CHANNEL_UPDATE", r#"{"id":"6","name":"updates"}"#);
+    state::ingest(
+        "RELATIONSHIP_UPDATE",
+        r#"{"id":"1","type":1,"nickname":"Pal","user":{"id":"1","username":"nobody","global_name":"Updated"}}"#,
+    );
     rig.click("server_list", plugin, "server-search", json!({}));
     rig.pump();
     assert_eq!(rig.storage(plugin)["Test Guild"], json!(["open:2"]));
+    assert_eq!(rig.storage(plugin)["@updated"], json!(["open:4"]));
+    assert_eq!(rig.storage(plugin)["@pal"], json!(["open:4"]));
+    assert_eq!(rig.storage(plugin)["@nobody"], json!(["open:4"]));
     assert_eq!(rig.storage(plugin)["closed"], 2);
     rig.disable(plugin);
     state::reset();
