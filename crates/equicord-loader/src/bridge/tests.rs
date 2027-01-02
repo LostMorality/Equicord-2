@@ -8719,6 +8719,8 @@ fn message_logger_keeps_deletes_records_inline_edits_and_normalizes_nonces() {
 #[test]
 fn sticker_paste_previews_and_removes_only_the_selected_channels_sticker() {
     let mut rig = Rig::new();
+    crate::api::state::reset();
+    crate::api::state::ingest("GUILD_CREATE", r#"{"id":"50","stickers":[{"id":"77","name":"wave"}]}"#);
     rig.builtin("StickerPaste");
     let select =
         |rig: &mut Rig, channel: &str| rig.after("equicord:channel-select", &json!({"channelId":channel}).to_string());
@@ -8733,6 +8735,14 @@ fn sticker_paste_previews_and_removes_only_the_selected_channels_sticker() {
     assert!(matches!(rig.before(event, pick), Some(Verdict::Drop)));
     assert!(matches!(rig.before(event, pick), Some(Verdict::Drop)));
     assert!(preview());
+    let update = r#"{"guild_id":"50","stickers":[{"id":"77","name":"hello"}]}"#;
+    crate::api::state::ingest("GUILD_STICKERS_UPDATE", update);
+    rig.after("GUILD_STICKERS_UPDATE", update);
+    let button = crate::plugin_api::extensions::visible_for_slot("chat_button")
+        .into_iter()
+        .find(|entry| entry.id == "staged-sticker")
+        .unwrap();
+    assert_eq!(button.meta["label"], "hello");
     select(&mut rig, "2");
     assert!(!preview());
     select(&mut rig, "1");
@@ -8756,6 +8766,13 @@ fn sticker_paste_previews_and_removes_only_the_selected_channels_sticker() {
         json!(["77"])
     );
     assert!(!preview());
+    assert!(matches!(rig.before(event, pick), Some(Verdict::Drop)));
+    select(&mut rig, "2");
+    rig.after("THREAD_DELETE", r#"{"id":"1"}"#);
+    select(&mut rig, "1");
+    assert!(!preview());
+    rig.disable("StickerPaste");
+    crate::api::state::reset();
 }
 
 #[test]
