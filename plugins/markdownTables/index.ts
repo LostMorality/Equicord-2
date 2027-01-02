@@ -37,7 +37,7 @@ definePlugin({
             const mentions = Array.isArray(message.mentions) ? message.mentions : [];
             const nodes: Equicord.UiNode[] = [];
             let remaining = 256;
-            for (const { start, header, align, rows } of tables) {
+            for (const { start, source, header, align, rows } of tables) {
                 remaining -= align.length * rows.length;
                 if (remaining < 0) break;
                 if (!settings.store.hideToggle) {
@@ -50,7 +50,10 @@ definePlugin({
                         variant: "secondary",
                         action: String(start),
                     });
-                    if (hidden) continue;
+                    if (hidden) {
+                        nodes.push({ type: "code", text: source, selectable: true });
+                        continue;
+                    }
                 }
                 const widths = align.map(() => 48);
                 const cells = rows.map((row, index) => align.map((_, column) => {

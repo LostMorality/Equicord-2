@@ -1,5 +1,6 @@
 interface Table {
     start: number;
+    source: string;
     header: boolean;
     align: ("start" | "center" | "end")[];
     rows: string[][];
@@ -9,7 +10,7 @@ export function parseTables(content: string): Table[] {
     if (!content.includes("|") || !content.includes("\n") || content.includes("||")) return [];
 
     let fence = "";
-    const lines = content.split(/\r\n?|\n/);
+    const lines = content.match(/[^\r\n]*(?:\r\n?|\n|$)/g) ?? [];
     const rows = lines.map(line => {
         if (fence) {
             const closing = line.trim();
@@ -64,6 +65,7 @@ export function parseTables(content: string): Table[] {
         const columns = header ? next.cells : first.cells;
         const table: Table = {
             start,
+            source: "",
             header,
             align: columns.map(value => {
                 if (!header || !value.endsWith(":")) return "start";
@@ -92,6 +94,7 @@ export function parseTables(content: string): Table[] {
             cursor = after;
         }
         if (table.rows.length > 1) {
+            table.source = lines.slice(start, cursor).join("").replace(/(?:\r\n?|\n)$/, "");
             tables.push(table);
             start = cursor - 1;
         }

@@ -21526,6 +21526,16 @@ fn markdown_tables_render_and_toggle_independently() {
         rig.pump();
         let result = render(5001).unwrap();
         assert_eq!(result["children"][0]["label"], expected);
+        if expected == "Table" {
+            let source = &result["children"][1];
+            assert_eq!(source["type"], "code");
+            assert_eq!(
+                source["text"],
+                "| Name | Type | Count |\r\n| :--- | :---: | ---: |\r\n| A\\|B | Letter | 4 |\r\nshort | row"
+            );
+        } else {
+            assert_eq!(result["children"][1], nodes[1]);
+        }
         assert_eq!(result["children"].as_array().unwrap().last().unwrap(), &nodes[3]);
     }
     let key = "plugins.MarkdownTables.hideToggle";
