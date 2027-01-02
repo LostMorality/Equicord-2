@@ -7386,6 +7386,69 @@ fn split_large_messages_keeps_emoji_whole_and_restores_failed_parts() {
 }
 
 #[test]
+fn split_large_messages_groups_uploaded_files_with_the_last_text_part() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    let rest = rig.record_rest();
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"1","type":1}"#);
+    rig.builtin("SplitLargeMessages");
+    let files: Vec<_> = (0..11)
+        .map(|i| json!({"id":i.to_string(),"filename":"file.txt","uploaded_filename":format!("uploads/{i}"),"description":"alt"}))
+        .collect();
+    let prefix = "x".repeat(2000);
+    let mut draft = json!({
+        "channelId":"1","content":format!("{prefix}end"),"uploads":files,"stickerIds":["12"],"flags":4096
+    });
+    assert!(matches!(
+        rig.before("equicord:send", &draft.to_string()),
+        Some(Verdict::Drop)
+    ));
+    rig.pump();
+    for _ in 0..2 {
+        rig.engine.fire_all_timers();
+        rig.pump();
+    }
+    let calls = std::mem::take(&mut *rest.lock().unwrap());
+    assert_eq!(calls.len(), 3);
+    assert_eq!(
+        calls[0]["body"],
+        json!({"content":prefix,"sticker_ids":["12"],"flags":4096})
+    );
+    assert_eq!(
+        calls[1]["body"],
+        json!({"content":"end","attachments":files[..10],"flags":4096})
+    );
+    assert_eq!(
+        calls[2]["body"],
+        json!({"content":"","attachments":files[10..],"flags":4096})
+    );
+
+    draft["content"] = json!("");
+    assert!(matches!(
+        rig.before("equicord:send", &draft.to_string()),
+        Some(Verdict::Drop)
+    ));
+    rig.pump();
+    rig.engine.fire_all_timers();
+    rig.pump();
+    let calls = std::mem::take(&mut *rest.lock().unwrap());
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["body"]["attachments"], json!(files[..10]));
+    assert_eq!(calls[1]["body"]["attachments"], json!(files[10..]));
+
+    draft["uploads"][10]["uploaded_filename"] = Value::Null;
+    assert!(matches!(
+        rig.before("equicord:send", &draft.to_string()),
+        Some(Verdict::Drop)
+    ));
+    rig.pump();
+    assert!(rest.lock().unwrap().is_empty());
+    state::reset();
+}
+
+#[test]
 fn split_large_messages_splits_on_boundaries_and_respects_slowmode() {
     use crate::api::state;
 
