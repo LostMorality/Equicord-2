@@ -9158,6 +9158,19 @@ fn i_love_spam_preserves_high_flags_and_scrubs_cached_replies() {
             "/guilds/0/voice_states/0/member",
         ),
         ("MESSAGE_REACTION_ADD", json!({"member":member}), "/member"),
+        ("THREAD_MEMBER_UPDATE", json!({"member":member}), "/member"),
+        (
+            "THREAD_LIST_SYNC",
+            json!({"members":[{"member":member}]}),
+            "/members/0/member",
+        ),
+        ("THREAD_CREATE", json!({"member":{"member":member}}), "/member/member"),
+        ("THREAD_UPDATE", json!({"member":{"member":member}}), "/member/member"),
+        (
+            "GUILD_CREATE",
+            json!({"threads":[{"member":{"member":member}}]}),
+            "/threads/0/member/member",
+        ),
         (
             "THREAD_MEMBERS_UPDATE",
             json!({"added_members":[{"member":member,"presence":entry}]}),
