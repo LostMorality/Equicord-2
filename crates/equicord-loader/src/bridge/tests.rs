@@ -32106,11 +32106,13 @@ fn better_backreading_syncs_history_for_the_current_account() {
 
 #[test]
 fn better_backreading_selects_the_opening_mode_and_limits_only_history_requests() {
+    use crate::plugin_api::extensions;
     let mut rig = Rig::new();
     let plugin = "BetterBackreading";
     settings_model::set("plugins.BetterBackreading.addChatbarButton", true);
     settings_model::set("plugins.BetterBackreading.useDiscordMessageCount", false);
     settings_model::put("plugins.BetterBackreading.messageCount", json!("65"));
+    extensions::record_active_channel(100000000000000001);
     rig.builtin(plugin);
     let id = "better-backreading";
     rig.click("chat_button", plugin, id, json!({}));
@@ -32128,41 +32130,50 @@ fn better_backreading_selects_the_opening_mode_and_limits_only_history_requests(
         Some(json!("bottom"))
     );
     for (method, url, expected) in [
-        ("GET", "/channels/100/messages", "/channels/100/messages?limit=65"),
         (
             "GET",
-            "/channels/100/messages?before=20",
-            "/channels/100/messages?before=20&limit=65",
+            "/channels/200000000000000002/messages?limit=8",
+            "/channels/200000000000000002/messages?limit=8",
         ),
         (
             "GET",
-            "/channels/100/messages?limit=1&around=42",
-            "/channels/100/messages?limit=1&around=42",
+            "/channels/100000000000000001/messages",
+            "/channels/100000000000000001/messages?limit=65",
         ),
         (
             "GET",
-            "/channels/100/messages?after=42&limit=",
-            "/channels/100/messages?after=42&limit=",
+            "/channels/100000000000000001/messages?before=20",
+            "/channels/100000000000000001/messages?before=20&limit=65",
         ),
         (
             "GET",
-            "/channels/100/messages?before=20&limit=50&after=1",
-            "/channels/100/messages?before=20&limit=65&after=1",
+            "/channels/100000000000000001/messages?limit=1&around=42",
+            "/channels/100000000000000001/messages?limit=1&around=42",
         ),
         (
             "GET",
-            "/channels/100/messages?limit=30",
-            "/channels/100/messages?limit=65",
+            "/channels/100000000000000001/messages?after=42&limit=",
+            "/channels/100000000000000001/messages?after=42&limit=",
+        ),
+        (
+            "GET",
+            "/channels/100000000000000001/messages?before=20&limit=50&after=1",
+            "/channels/100000000000000001/messages?before=20&limit=65&after=1",
+        ),
+        (
+            "GET",
+            "/channels/100000000000000001/messages?limit=30",
+            "/channels/100000000000000001/messages?limit=65",
         ),
         (
             "POST",
-            "/channels/100/messages?limit=50",
-            "/channels/100/messages?limit=50",
+            "/channels/100000000000000001/messages?limit=50",
+            "/channels/100000000000000001/messages?limit=50",
         ),
         (
             "GET",
-            "/channels/100/messages/23/reactions/a?limit=50",
-            "/channels/100/messages/23/reactions/a?limit=50",
+            "/channels/100000000000000001/messages/23/reactions/a?limit=50",
+            "/channels/100000000000000001/messages/23/reactions/a?limit=50",
         ),
     ] {
         let payload = json!({"method":method,"url":url,"body":null});
@@ -32175,12 +32186,20 @@ fn better_backreading_selects_the_opening_mode_and_limits_only_history_requests(
     }
     for (count, expected) in [("25", 30), ("74.5", 75), ("105", 100), ("bad", 50)] {
         settings_model::put("plugins.BetterBackreading.messageCount", json!(count));
-        let payload = json!({"method":"GET","url":"/channels/100/messages?limit=40","body":null});
+        let payload = json!({"method":"GET","url":"/channels/100000000000000001/messages?limit=40","body":null});
         let Some(Verdict::Replace(text)) = rig.before("equicord:rest-before", &payload.to_string()) else {
             panic!("missing history limit for {count}");
         };
         let actual: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(actual["url"], format!("/channels/100/messages?limit={expected}"));
+        assert_eq!(
+            actual["url"],
+            format!("/channels/100000000000000001/messages?limit={expected}")
+        );
+    }
+    extensions::clear_active_channel();
+    let payload = json!({"method":"GET","url":"/channels/100000000000000001/messages?limit=40","body":null});
+    if let Some(Verdict::Replace(text)) = rig.before("equicord:rest-before", &payload.to_string()) {
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), payload);
     }
     rig.disable(plugin);
     for key in [
