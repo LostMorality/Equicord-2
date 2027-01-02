@@ -40975,7 +40975,9 @@ fn view_icons_opens_animated_profile_banners_and_group_icons_in_image_modals() {
             code,
             r#"
     })({...equicord,stores:{...equicord.stores,activeChannelId:()=>"123",
-        channel:()=>({type:3,icon:"group"}),guild:()=>({banner:"server"}),profile:()=>({user:{avatar:"photo"},user_profile:{banner:"a_banner"}})},
+        channel:id=>id==="321"?{guild_id:"88"}:{type:3,icon:"group"},guild:()=>({banner:"server"}),
+        profile:(_,guild)=>guild==="88"?{guild_member:{avatar:"member"}}:{user:{avatar:"photo"},user_profile:{banner:"a_banner"}}},
+        RestAPI:{get:async()=>{equicord.storage.set("requested",true);return {body:{}};}},
         ui:{...equicord.ui,overlay:{viewport:()=>equicord.storage.get("server") ? {width:1600,height:520} :
             equicord.storage.get("image") ? {width:496,height:640} : {width:1600,height:900}},
             modals:{...equicord.ui.modals,open:opts=>{
@@ -41049,6 +41051,21 @@ fn view_icons_opens_animated_profile_banners_and_group_icons_in_image_modals() {
     let server = rig.storage(plugin)["image"].clone();
     assert_eq!(server["width"], 640, "{server}");
     assert_eq!(server["height"], 360);
+    let menu = json!({"navId":"user-context","navIds":["user-context"],"userId":"1","channelId":"321","children":[[]]});
+    let result = rig.before("equicord:context-menu-patch", &menu.to_string());
+    assert!(matches!(result, Some(Verdict::Replace(rows)) if rows.contains("view-server-avatar")));
+    rig.click(
+        "context_menu",
+        plugin,
+        "view-server-avatar",
+        json!({"target":"user-context","userId":"1","channelId":"321"}),
+    );
+    rig.pump();
+    assert!(rig.storage(plugin)["requested"].is_null());
+    assert_eq!(
+        rig.storage(plugin)["image"]["src"],
+        "https://cdn.discordapp.com/guilds/88/users/1/avatars/member.png?size=1024"
+    );
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         use crate::plugin_api::profile_sections::picture::dispatch;
