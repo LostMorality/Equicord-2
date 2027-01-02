@@ -1823,6 +1823,22 @@ fn gif_maker_previews_the_bubble_and_preserves_frame_delays() {
             "https://i.giphy.com/abcd12345678.gif",
         ),
         (
+            json!({"id":"favorite:14","url":"https://example.org/full.mp4","preview":"https://example.org/small.gif"}),
+            "https://example.org/full.mp4",
+        ),
+        (
+            json!({"id":"gc-4-2","url":"https://example.org/share","src":"https://example.org/full.webp","preview":"https://example.org/small.gif"}),
+            "https://example.org/full.webp",
+        ),
+        (
+            json!({"id":"gc-4-3","url":"https://example.org/share","src":"https://example.org/still.jpg"}),
+            "https://example.org/still.jpg",
+        ),
+        (
+            json!({"id":"tenor:14","video":"https://media.tenor.com/abcPo/cat.MP4"}),
+            "https://media.tenor.com/abcd/cat.gif",
+        ),
+        (
             json!({"id":"other:5","video":"https://nottenor.com/abcPo/cat.mp4"}),
             "https://nottenor.com/abcPo/cat.mp4",
         ),

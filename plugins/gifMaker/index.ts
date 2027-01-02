@@ -101,14 +101,20 @@ const makeGif: Equicord.NavContextMenuPatchCallback = (children, context) => {
     );
     let url = attachment?.proxy_url ?? attachment?.url;
     if (gif) {
-        const links = [gif.url, gif.video, gif.src, gif.preview].filter((link): link is string => !!link && /^https:\/\//i.test(link));
-        url = links.find(link => /\.gif(?:[?#]|$)/i.test(link))
-            ?? links.find(link => /\.(mp4|webm|mov|m4v|webp)(?:[?#]|$)/i.test(link))
-            ?? gif.video ?? gif.src ?? gif.preview ?? gif.url;
-        if (url && URL.canParse(url)) {
+        const links = [gif.url, gif.src, gif.video, gif.preview, gif.thumbnail].flatMap(link => {
+            if (!link || !/^https:\/\//i.test(link) || !URL.canParse(link)) return [];
+            const { hostname, pathname } = new URL(link);
+            const type = /\.(gif|webp|mp4|webm|mov|m4v)$/i.test(pathname) ? 2 : /\.(png|jpe?g)$/i.test(pathname) ? 1 : 0;
+            const preferred = link === (gif.url ?? gif.src);
+            const host = /(^|\.)discordapp\.(net|com)$/i.test(hostname) ? 2 : /(^|\.)(klipy|tenor)\.com$/i.test(hostname) ? 1 : 0;
+            return [{ link, type, preferred, host }];
+        });
+        links.sort((a, b) => b.type - a.type || Number(b.preferred) - Number(a.preferred) || b.host - a.host);
+        url = links[0]?.link;
+        if (url) {
             const media = new URL(url);
             if (/(^|\.)tenor\.com$/i.test(media.hostname)) {
-                media.pathname = media.pathname.replace(/(Po|P1)\/([^/]+)\.mp4$/, (_, key, file) =>
+                media.pathname = media.pathname.replace(/(Po|P1)\/([^/]+)\.[mM][pP]4$/, (_, key, file) =>
                     (key === "Po" ? "d" : "AM") + "/" + file + ".gif");
                 url = media.href;
             } else if (/(^|\.)giphy\.com$/i.test(media.hostname)) {
