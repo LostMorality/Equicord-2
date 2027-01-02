@@ -314,6 +314,17 @@ impl ClientState {
             })
     }
 
+    fn cache_thread_member(&mut self, id: &Value, member: &Value) {
+        let Some((_, raw)) = id.as_str().and_then(|id| self.channels.get_mut(id)) else {
+            return;
+        };
+        let Ok(mut channel) = serde_json::from_str::<Value>(raw) else {
+            return;
+        };
+        channel["member"] = member.clone();
+        *raw = compact(&channel);
+    }
+
     fn remove_channel_messages(&mut self, channel: &str) {
         self.messages.remove(channel);
         self.message_channel_order.retain(|id| id != channel);
@@ -1467,17 +1478,14 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                         cache_channel(state, id, thread, Some(guild));
                     }
                 }
+                for member in array_items(&data["members"]) {
+                    state.cache_thread_member(&member["id"], member);
+                }
             }
         }
         "THREAD_MEMBER_UPDATE" => {
             state.read_states.joined_thread(&data["id"], true);
-            if let Some(id) = data["id"].as_str()
-                && let Some((_, raw)) = state.channels.get_mut(id)
-                && let Ok(mut channel) = serde_json::from_str::<Value>(raw)
-            {
-                channel["member"] = data;
-                *raw = compact(&channel);
-            }
+            state.cache_thread_member(&data["id"], &data);
         }
         "CHANNEL_UNREAD_UPDATE" => {
             if let Some(guild) = data["guild_id"].as_str() {
@@ -1544,11 +1552,14 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 );
             }
             let Some(me) = state.me_id.as_deref() else { return };
-            if array_items(&data["removed_member_ids"]).any(|id| id.as_str() == Some(me)) {
-                state.read_states.joined_thread(&data["id"], false);
-            }
-            if array_items(&data["added_members"]).any(|member| member["user_id"].as_str() == Some(me)) {
+            if let Some(member) =
+                array_items(&data["added_members"]).find(|member| member["user_id"].as_str() == Some(me))
+            {
                 state.read_states.joined_thread(&data["id"], true);
+                state.cache_thread_member(&data["id"], member);
+            } else if array_items(&data["removed_member_ids"]).any(|id| id.as_str() == Some(me)) {
+                state.read_states.joined_thread(&data["id"], false);
+                state.cache_thread_member(&data["id"], &Value::Null);
             }
         }
         "MESSAGE_CREATE" => {

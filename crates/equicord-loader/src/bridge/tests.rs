@@ -4208,6 +4208,27 @@ fn unread_count_badge_tracks_cached_and_live_messages_across_servers() {
     state::ingest("THREAD_MEMBER_UPDATE", unmute);
     rig.after("THREAD_MEMBER_UPDATE", unmute);
     assert_eq!(rig.storage(plugin)["rows"]["14"], 1);
+    for (event, data, count) in [
+        (
+            "THREAD_LIST_SYNC",
+            r#"{"guild_id":"10","threads":[{"id":"14","type":11}],"members":[{"id":"14","muted":true}]}"#,
+            Value::Null,
+        ),
+        (
+            "THREAD_MEMBERS_UPDATE",
+            r#"{"guild_id":"10","id":"14","added_members":[{"user_id":"1","muted":false}]}"#,
+            Value::Null,
+        ),
+        (
+            "THREAD_MEMBERS_UPDATE",
+            r#"{"guild_id":"10","id":"14","added_members":[{"user_id":"100","muted":false}]}"#,
+            json!(1),
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        assert_eq!(rig.storage(plugin)["rows"]["14"], count, "{event}");
+    }
     rig.after("MESSAGE_ACK", r#"{"channel_id":"11","message_id":"11"}"#);
     assert!(rig.storage(plugin)["rows"].get("11").is_none());
     rig.after("MESSAGE_ACK", r#"{"channel_id":"11","message_id":"9","manual":true}"#);
