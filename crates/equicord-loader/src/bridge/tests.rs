@@ -11117,6 +11117,11 @@ fn fix_images_quality_resumes_only_the_animations_it_paused() {
         "https://cdn.discordapp.com/attachments/1/2/pic.gif?hm=abc&animated=true"
     );
     assert!(originals[1].as_str().unwrap().contains("animated=false"));
+    settings_model::set(key, false);
+    rig.engine.handle(Task::Setting(key.to_owned()));
+    assert_eq!(urls(), paused);
+    rig.after("test:focus", "true");
+    assert_eq!(urls(), playing);
     settings_model::remove(key);
     crate::api::state::reset();
 }

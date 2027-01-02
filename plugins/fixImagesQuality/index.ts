@@ -29,8 +29,8 @@ function upgradeImageUrl(rawUrl: unknown, width?: number, height?: number, path?
             url.searchParams.get("animated") !== "false" && /\.(?:gif|webp|a?png|avif)$/i.test(url.pathname);
         if (url.searchParams.get("animated") !== "false") url.searchParams.set("animated", freeze ? "false" : "true");
         if (url.searchParams.get("animated") === "false" && /\.gif$/i.test(url.pathname)) url.searchParams.set("format", "webp");
+        url.hostname = settings.store.originalImagesInChat ? "cdn.discordapp.com" : "media.discordapp.net";
         if (settings.store.originalImagesInChat) {
-            url.hostname = "cdn.discordapp.com";
             url.searchParams.delete("width");
             url.searchParams.delete("height");
             url.searchParams.delete("quality");
