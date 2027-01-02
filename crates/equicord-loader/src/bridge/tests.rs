@@ -27532,6 +27532,37 @@ fn sort_friends_migrates_request_dates_from_the_old_plugin_name() {
 }
 
 #[test]
+fn sort_friends_drops_the_previous_request_date_after_acceptance() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    settings_model::set("plugins.SortFriends.showDates", true);
+    rig.builtin("SortFriends");
+    rig.pump();
+    for (event, data) in [
+        (
+            "READY",
+            r#"{"user":{"id":"848339671629299742"},"relationships":[{"id":"1","type":3,"since":"2024-01-10T12:00:00Z"}]}"#,
+        ),
+        ("RELATIONSHIP_UPDATE", r#"{"id":"1","type":1}"#),
+        ("RELATIONSHIP_ADD", r#"{"id":"1","type":4}"#),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+    }
+    let ui = rig.render_ui("SortFriends", "").unwrap();
+    let date = ui["children"][1]["children"][1]["text"].as_str().unwrap();
+    assert!(
+        date.starts_with("Outgoing, first seen ") && !date.contains("2024"),
+        "{date}"
+    );
+    settings_model::remove("plugins.SortFriends.showDates");
+    state::reset();
+}
+
+#[test]
 fn sort_friends_orders_pending_requests_and_dates_profiles() {
     use crate::api::state;
     use crate::plugin_api::profile_sections::test_sections;

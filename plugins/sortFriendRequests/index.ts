@@ -39,6 +39,20 @@ function newestFirst(a: Record<string, any>, b: Record<string, any>) {
     return requestTime(b) - requestTime(a);
 }
 
+function updateRequest(data: Record<string, any>) {
+    const id = String(data?.id ?? data?.user_id ?? "");
+    if (!id || data.type == null) return;
+    if (isPending(data)) {
+        const time = parseSince(data.since) ?? receivedAt[id] ?? Date.now();
+        if (receivedAt[id] === time) return;
+        receivedAt[id] = time;
+    } else {
+        if (receivedAt[id] == null) return;
+        delete receivedAt[id];
+    }
+    void DataStore.set(STORE_KEY, receivedAt);
+}
+
 function requestLabel(rel: Record<string, any>) {
     const direction = Number(rel.type) === 3 ? "Incoming" : "Outgoing";
     const since = parseSince(rel.since);
@@ -143,26 +157,8 @@ definePlugin({
             }
             if (dirty) void DataStore.set(STORE_KEY, receivedAt);
         },
-        RELATIONSHIP_ADD(data: Record<string, any>) {
-            const id = String(data?.id ?? data?.user_id ?? "");
-            if (!id) return;
-            const type = Number(data?.type);
-            if (type === 3 || type === 4) {
-                const since = parseSince(data?.since);
-                if (since) {
-                    receivedAt[id] = since;
-                    void DataStore.set(STORE_KEY, receivedAt);
-                } else if (!receivedAt[id]) {
-                    receivedAt[id] = Date.now();
-                    void DataStore.set(STORE_KEY, receivedAt);
-                }
-            } else {
-                if (receivedAt[id]) {
-                    delete receivedAt[id];
-                    void DataStore.set(STORE_KEY, receivedAt);
-                }
-            }
-        },
+        RELATIONSHIP_ADD: updateRequest,
+        RELATIONSHIP_UPDATE: updateRequest,
         RELATIONSHIP_REMOVE(data: Record<string, any>) {
             const id = String(data?.id ?? data?.user_id ?? "");
             if (!id) return;
