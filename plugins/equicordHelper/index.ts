@@ -1,4 +1,4 @@
-import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory } from "@api/MessageAccessories";
+import { addMessageAccessory, removeMessageAccessory } from "@api/MessageAccessories";
 import { updateMessage } from "@api/MessageUpdater";
 import { isPluginEnabled, isPluginRequired, pluginRequiresRestart, plugins } from "@api/PluginManager";
 import { RestAPI } from "@api/RestAPI";
@@ -7,12 +7,10 @@ import { ChannelStore, GuildStore, UserStore } from "@api/Stores";
 import { Devs, EquicordDevs } from "@utils/constants";
 import { confirmAction, openModal } from "@utils/modal";
 import { openChannel, relaunch, showToast } from "@utils/native";
+import { GUILD_ID, HELPER_ROLE_ID, SUPPORT_CHANNEL_ID, supportEvents, supportMember, supportRoles } from "@utils/supportRoles";
 import definePlugin from "@utils/types";
 
-const GUILD_ID = "1173279886065029291";
-const SUPPORT_CHANNEL_ID = "1297590739911573585";
 const EQUIBOT_USER_ID = "1243063117852835941";
-const HELPER_ROLE_ID = "1509542478905213088";
 const VC_SUPPORT_CHANNEL_ID = "1026515880080842772";
 const UNOFFICIAL_GUILD_ID = "1547592274576285768";
 const excludedPlatforms = new Map([
@@ -36,27 +34,6 @@ const settings = definePluginSettings({}).withPrivateSettings<{
 
 let clicked = false;
 let warnedUnofficial = false;
-const supportRoles = new Map<string, { helper?: boolean; rendered?: boolean; }>();
-
-function supportMember(id: string) {
-    const member = supportRoles.get(id) ?? {};
-    supportRoles.delete(id);
-    supportRoles.set(id, member);
-    if (supportRoles.size > 4096) supportRoles.delete(supportRoles.keys().next().value!);
-    return member;
-}
-
-function memberChanged(member: Record<string, any>, event: string) {
-    if (member.guild_id !== GUILD_ID) return;
-    const id = member.user?.id ?? member.user_id;
-    const removed = event === "GUILD_MEMBER_REMOVE";
-    if (!id || (!removed && !Array.isArray(member.roles))) return;
-    const helper = !removed && member.roles.includes(HELPER_ROLE_ID);
-    const current = supportMember(id);
-    if (current.helper === helper) return;
-    current.helper = helper;
-    if (current.rendered) refreshMessageAccessories();
-}
 
 function extractPluginLinks(msg: Record<string, any>): { name: string; url: string; description?: string; }[] {
     const found: { name: string; url: string; description?: string; }[] = [];
@@ -217,12 +194,7 @@ definePlugin({
     },
 
     gateway: {
-        GUILD_MEMBER_ADD: memberChanged,
-        GUILD_MEMBER_UPDATE: memberChanged,
-        GUILD_MEMBER_REMOVE: memberChanged,
-        GUILD_DELETE({ id }: { id: string; }) {
-            if (id === GUILD_ID) supportRoles.clear();
-        },
+        ...supportEvents,
         "equicord:channel-select"({ channelId }: { channelId: string; }) {
             if (channelId !== VC_SUPPORT_CHANNEL_ID || clicked) return;
             const selfId = UserStore.getCurrentUser()?.id;

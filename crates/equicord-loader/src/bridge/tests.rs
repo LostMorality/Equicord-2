@@ -900,7 +900,16 @@ fn support_helper_buttons_require_a_helper_request_and_send_permission() {
     server["roles"][0]["permissions"] = json!("2048");
     state::ingest("GUILD_CREATE", &server.to_string());
     click(&mut rig, "103", "plugins");
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        &json!({"guild_id":guild,"user":{"id":"22"},"roles":[]}).to_string(),
+    );
+    click(&mut rig, "101", "debug");
     assert!(rest.lock().unwrap().is_empty());
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        &json!({"guild_id":guild,"user":{"id":"22"},"roles":[helper]}).to_string(),
+    );
     click(&mut rig, "101", "debug");
     click(&mut rig, "102", "plugins");
     let mut calls = rest.lock().unwrap().clone();
