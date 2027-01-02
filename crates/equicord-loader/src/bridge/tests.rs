@@ -4683,11 +4683,14 @@ fn message_colors_render_hex_rgb_and_hsl_in_all_three_modes() {
         plugin,
         52,
         504,
-        json!({"content":"#737373 rgb(114,114,114) hsl(240,100%,50%)"}),
+        json!({"content":"#737373 rgb(114,114,114) hsl(240,100%,50%) hsl(0 0% 45%) hsl(0 0% 46%)"}),
     );
     assert_eq!(contrast["children"][0]["color"], "#000000");
     assert_eq!(contrast["children"][1]["color"], "#ffffff");
     assert_eq!(contrast["children"][2]["color"], "#000000");
+    assert_eq!(contrast["children"][3]["bg"], "#737373");
+    assert_eq!(contrast["children"][3]["color"], "#ffffff");
+    assert_eq!(contrast["children"][4]["color"], "#000000");
     for (key, value) in [("renderType", 0), ("blockView", 2)] {
         let key = format!("plugins.MessageColors.{key}");
         settings_model::put(&key, json!(value));
@@ -19425,7 +19428,7 @@ fn message_colors_preview_only_visible_literals() {
         "MessageColors",
         71,
         72,
-        json!({ "content": "#39f #39f rgb(255,0,0) hsl(120 100% 50%) rgba(0,0,255,.5) ||#abc|| `#fff` https://example.org/#def #12345 rgb(300,1,1)" }),
+        json!({ "content": "#39f #39f rgb(255,0,0) hsl(120 100% 50%) rgba(0,0,255,.5) ||#abc|| `#fff` https://example.org/#def #12345 rgb(300,1,1) rgb(1/2/3) hsl(0/100%/50%) rgba(1/2/3/.5)" }),
     );
     let rows = node["children"].as_array().unwrap();
     assert_eq!(rows.len(), 4, "{node}");
