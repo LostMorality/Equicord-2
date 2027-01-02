@@ -13423,7 +13423,10 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
 
 #[test]
 fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
+    use crate::api::state;
+
     let mut rig = Rig::new();
+    state::reset();
     rig.builtin("HideServers");
     for guild in ["30", "40"] {
         let menu = json!({"navId":"guild-context","navIds":["guild-context"],"guildId":guild,
@@ -13452,7 +13455,7 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
         })({...equicord,
             dataStore: {...equicord.dataStore, get: async () => ({"100000000000000001":10,"100000000000000002":2})},
             stores: {...equicord.stores,
-                channel: id => id === "missing" ? undefined : id === "dm"
+                channel: id => id === "missing" ? equicord.stores.channel(id) : id === "dm"
                     ? {id, type:1, recipient_ids:["1"]}
                     : {name:id.startsWith("other") ? "test" : "Test " + id, guild_id:id === "hidden" ? "30" : id === "current" ? "40" : "50"},
                 user: id => id === "1" ? {global_name:"Nobody", username:"testuser"} : undefined,
@@ -13498,7 +13501,7 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
     );
     rig.after(
         "test:sync",
-        r#"{"guildAndChannelFrecency":{"guildAndChannels":{"other20":{"totalUses":75},"z":{"totalUses":110}}}}"#,
+        r#"{"guildAndChannelFrecency":{"guildAndChannels":{"other20":{"totalUses":75},"z":{"totalUses":110},"missing":{"totalUses":90}}}}"#,
     );
     rig.after("USER_SETTINGS_PROTO_UPDATE", r#"{"settings":{"type":1}}"#);
     rig.pump();
@@ -13506,9 +13509,33 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
     rig.after("USER_SETTINGS_PROTO_UPDATE", r#"{"settings":{"type":2}}"#);
     rig.pump();
     assert_eq!(rig.storage(plugin)["test"], json!(["open:other20"]));
+    for (event, data, rows) in [
+        (
+            "THREAD_LIST_SYNC",
+            r#"{"guild_id":"50","threads":[{"id":"missing","type":11,"name":"test thread"}]}"#,
+            json!(["open:missing", "open:other20"]),
+        ),
+        (
+            "THREAD_UPDATE",
+            r#"{"id":"missing","name":"renamed"}"#,
+            json!(["open:other20"]),
+        ),
+        (
+            "THREAD_UPDATE",
+            r#"{"id":"missing","name":"test again"}"#,
+            json!(["open:missing", "open:other20"]),
+        ),
+        ("THREAD_DELETE", r#"{"id":"missing"}"#, json!(["open:other20"])),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+        assert_eq!(rig.storage(plugin)["test"], rows, "{event}");
+    }
     rig.after("READY", "{}");
     rig.pump();
     assert_eq!(rig.storage(plugin)["closed"], true);
+    state::reset();
 }
 
 #[test]

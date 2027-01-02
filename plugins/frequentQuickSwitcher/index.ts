@@ -55,10 +55,14 @@ function closePicker() {
     picker = undefined;
 }
 
+function refreshPicker() {
+    picker?.refresh();
+}
+
 function openFrequentSwitcher(): void {
     if (picker) return;
     let query = "";
-    const synced = FrecencyStore.getCurrentValue();
+    let synced = FrecencyStore.getCurrentValue();
     let channels = getFrequentChannels(synced);
     let tags: Record<string, string[]> | undefined;
     const buildBody = (): Equicord.UiNode => {
@@ -128,7 +132,8 @@ function openFrequentSwitcher(): void {
     picker = {
         modal,
         refresh() {
-            channels = getFrequentChannels(FrecencyStore.getCurrentValue());
+            synced = FrecencyStore.getCurrentValue() ?? synced;
+            channels = getFrequentChannels(synced);
             modal.update({ body: buildBody() });
         },
     };
@@ -142,8 +147,8 @@ function openFrequentSwitcher(): void {
     if (!synced) {
         void FrecencyStore.load().then(value => {
             if (picker?.modal !== modal) return;
-            channels = getFrequentChannels(FrecencyStore.getCurrentValue() ?? value);
-            modal.update({ body: buildBody() });
+            synced = value;
+            refreshPicker();
         }).catch(() => {});
     }
 }
@@ -176,8 +181,18 @@ definePlugin({
 
     gateway: {
         READY: closePicker,
+        GUILD_CREATE: refreshPicker,
+        GUILD_UPDATE: refreshPicker,
+        GUILD_DELETE: refreshPicker,
+        CHANNEL_CREATE: refreshPicker,
+        CHANNEL_UPDATE: refreshPicker,
+        CHANNEL_DELETE: refreshPicker,
+        THREAD_CREATE: refreshPicker,
+        THREAD_UPDATE: refreshPicker,
+        THREAD_DELETE: refreshPicker,
+        THREAD_LIST_SYNC: refreshPicker,
         USER_SETTINGS_PROTO_UPDATE(data) {
-            if ((data.settings ?? data).type === 2) picker?.refresh();
+            if ((data.settings ?? data).type === 2) refreshPicker();
         },
     },
 
