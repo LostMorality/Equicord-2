@@ -14758,7 +14758,7 @@ fn message_link_tooltips_retry_server_errors_and_follow_compact_mode() {
             2 => 200,
             _ => 403,
         };
-        let text = json!([{"id":"100000000000000098","channel_id":"100000000000000010","author":{"username":"Bob"},"content":"hello"}]).to_string();
+        let text = json!([{"id":"100000000000000098","channel_id":"100000000000000010","author":{"id":"2","username":"Bob"},"content":"hello"}]).to_string();
         Ok(crate::api::rest::Response {
             status,
             headers: Default::default(),
@@ -14794,6 +14794,19 @@ fn message_link_tooltips_retry_server_errors_and_follow_compact_mode() {
     let data = json!({"settings":{"type":1,"proto":compact}}).to_string();
     crate::api::state::ingest("USER_SETTINGS_PROTO_UPDATE", &data);
     rig.after("USER_SETTINGS_PROTO_UPDATE", &data);
+    render();
+    rig.pump();
+    assert_eq!(render().unwrap()[0]["tooltip"], "Bob: hello");
+    let blocked = r#"{"id":"2","type":2}"#;
+    crate::api::state::ingest("RELATIONSHIP_UPDATE", blocked);
+    rig.after("RELATIONSHIP_UPDATE", blocked);
+    render();
+    rig.pump();
+    let icons = render().unwrap();
+    assert_eq!(icons.as_array().unwrap().len(), 1);
+    assert_eq!(icons[0]["tooltip"], "Preview message");
+    crate::api::state::ingest("RELATIONSHIP_REMOVE", blocked);
+    rig.after("RELATIONSHIP_REMOVE", blocked);
     render();
     rig.pump();
     assert_eq!(render().unwrap()[0]["tooltip"], "Bob: hello");

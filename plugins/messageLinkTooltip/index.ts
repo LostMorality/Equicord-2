@@ -123,6 +123,9 @@ definePlugin({
         READY() {
             targets.clear();
         },
+        RELATIONSHIP_ADD: () => refreshMessageAccessories(),
+        RELATIONSHIP_UPDATE: () => refreshMessageAccessories(),
+        RELATIONSHIP_REMOVE: () => refreshMessageAccessories(),
         USER_SETTINGS_PROTO_UPDATE() {
             if (settings.store.display === "auto" && targets.size) refreshMessageAccessories();
         },
