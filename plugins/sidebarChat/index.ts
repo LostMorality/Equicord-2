@@ -279,6 +279,24 @@ function closeSidebar() {
     renderPanel();
 }
 
+function refreshChannel(channel: { id?: string; }) {
+    if (activeChannelId && channel.id === activeChannelId) renderPanel();
+}
+
+function refreshRecipient(user: { id?: string; }) {
+    if (!activeChannelId || !user.id) return;
+    const channel = ChannelStore.getChannel(activeChannelId);
+    if (channel?.type === 1 && channel.recipient_ids?.[0] === user.id) renderPanel();
+}
+
+function removeChannel(channel: { id?: string; }) {
+    const id = String(channel?.id ?? "");
+    if (!id) return;
+    if (openPopoutChannelIds.delete(id)) syncPersistedPopoutWindows();
+    if (id === activeChannelId) closeSidebar();
+    if (id === previousChannelId) previousChannelId = "";
+}
+
 definePlugin({
     name: "SidebarChat",
     description: "Open a channel or DM as a sidebar or a popout.",
@@ -370,13 +388,14 @@ definePlugin({
     },
 
     gateway: {
-        CHANNEL_DELETE(channel) {
-            const id = String(channel?.id ?? "");
-            if (!id) return;
-            if (openPopoutChannelIds.delete(id)) syncPersistedPopoutWindows();
-            if (id === activeChannelId) closeSidebar();
-            if (id === previousChannelId) previousChannelId = "";
-        },
+        CHANNEL_UPDATE: refreshChannel,
+        THREAD_UPDATE: refreshChannel,
+        CHANNEL_DELETE: removeChannel,
+        THREAD_DELETE: removeChannel,
+        RELATIONSHIP_ADD: refreshRecipient,
+        RELATIONSHIP_UPDATE: refreshRecipient,
+        RELATIONSHIP_REMOVE: refreshRecipient,
+        USER_UPDATE: refreshRecipient,
         MESSAGE_CREATE(message) {
             if (message.channel_id !== activeChannelId) return;
             changeMessages(messages => [...messages.filter(entry => entry.id !== message.id), message].slice(-8));

@@ -40768,6 +40768,8 @@ fn sidebar_chat_keeps_message_changes_while_loading_history() {
 #[test]
 fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
     let mut rig = Rig::new();
+    crate::api::state::reset();
+    let _requests = rig.record_rest();
     rig.builtin("SidebarChat");
     let meta = || {
         crate::plugin_api::extensions::all_entries()
@@ -40787,7 +40789,36 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
     assert!(open["node"].is_null(), "the panel replaced the button: {open}");
     rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({}));
     assert!(meta()["popout"].is_null(), "the panel stayed open");
+
+    crate::api::state::ingest(
+        "THREAD_CREATE",
+        r#"{"id":"155","type":11,"name":"old","guild_id":"17"}"#,
+    );
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"channelId":"155"}));
+    rig.pump();
+    let renamed = r#"{"id":"155","name":"renamed"}"#;
+    crate::api::state::ingest("THREAD_UPDATE", renamed);
+    rig.after("THREAD_UPDATE", renamed);
+    assert_eq!(meta()["popout"]["children"][0]["title"], "renamed");
+    rig.after("THREAD_DELETE", r#"{"id":"155"}"#);
+    assert!(meta()["popout"].is_null());
+
+    crate::api::state::ingest("CHANNEL_CREATE", r#"{"id":"156","type":1,"recipient_ids":["1"]}"#);
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"channelId":"156"}));
+    rig.pump();
+    for (event, name) in [
+        ("RELATIONSHIP_ADD", "Nick"),
+        ("RELATIONSHIP_UPDATE", "Ace"),
+        ("RELATIONSHIP_REMOVE", "nobody"),
+    ] {
+        let relationship = json!({"id":"1","type":1,"user":{"id":"1","username":"nobody"},"nickname":name}).to_string();
+        crate::api::state::ingest(event, &relationship);
+        rig.after(event, &relationship);
+        assert_eq!(meta()["popout"]["children"][0]["title"], name);
+    }
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({}));
     rig.disable("SidebarChat");
+    crate::api::state::reset();
 }
 
 #[test]
