@@ -165,6 +165,15 @@ definePlugin({
         GUILD_MEMBER_REMOVE(member) {
             updateMembers(member.guild_id, [{ ...member, avatar: null }]);
         },
+        GUILD_DELETE({ id, unavailable }) {
+            if (!unavailable && streamKey.startsWith(`guild:${id}:`)) clear();
+        },
+        CHANNEL_DELETE({ id }) {
+            if (streamKey && streamKey.split(":").at(-2) === id) clear();
+        },
+        CALL_DELETE({ channel_id }) {
+            if (streamKey.startsWith(`call:${channel_id}:`)) clear();
+        },
         STREAM_CREATE: update,
         STREAM_UPDATE: update,
         STREAM_DELETE({ stream_key }: Stream) {
