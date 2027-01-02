@@ -8482,6 +8482,44 @@ fn ping_notifications_keep_category_mutes_and_late_dm_recipients_after_renames()
 }
 
 #[test]
+fn ping_notifications_follow_blocked_group_members_joining_and_leaving() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    let mut rig = Rig::new();
+    state::reset();
+    let ready = json!({
+        "user":{"id":"848339671629299742"},
+        "relationships":[{"id":"2","type":2}],
+        "private_channels":[{"id":"13","type":3,"recipient_ids":["1"]}]
+    })
+    .to_string();
+    state::ingest("READY", &ready);
+    rig.builtin("PingNotifications");
+    rig.after("READY", &ready);
+    CARDS.store(true, Ordering::Relaxed);
+    card::drain();
+    let member = r#"{"channel_id":"13","user":{"id":"2","username":"blocked"}}"#;
+    for event in ["CHANNEL_RECIPIENT_ADD", "CHANNEL_RECIPIENT_REMOVE"] {
+        state::ingest(event, member);
+        rig.after(event, member);
+        rig.after(
+            "MESSAGE_CREATE",
+            &json!({"channel_id":"13","author":{"id":"1","username":"nobody"},"content":event,
+                "mentions":[{"id":"848339671629299742"}]})
+            .to_string(),
+        );
+    }
+    CARDS.store(false, Ordering::Relaxed);
+    assert_eq!(
+        card::drain().into_iter().map(|c| c.body).collect::<Vec<_>>(),
+        ["CHANNEL_RECIPIENT_REMOVE"]
+    );
+    state::reset();
+}
+
+#[test]
 fn partial_guild_updates_keep_mutes_and_notification_levels() {
     use crate::plugin_api::notifications::{CARDS, card};
     use std::sync::atomic::Ordering;

@@ -82,6 +82,11 @@ function updateChannel(channel: Record<string, any>) {
     recordChannel(channel);
 }
 
+function refreshRecipients({ channel_id }: { channel_id: string }) {
+    const channel = ChannelStore.getChannel(channel_id);
+    if (channel) recordChannel(channel);
+}
+
 function removeChannel(channel: { id?: string }) {
     if (typeof channel?.id !== "string") return;
     mutedChannels.get(channels.get(channel.id)?.guildId ?? "@me")?.delete(channel.id);
@@ -245,6 +250,8 @@ definePlugin({
         },
         CHANNEL_CREATE: updateChannel,
         CHANNEL_UPDATE: updateChannel,
+        CHANNEL_RECIPIENT_ADD: refreshRecipients,
+        CHANNEL_RECIPIENT_REMOVE: refreshRecipients,
         THREAD_CREATE: updateChannel,
         THREAD_UPDATE: updateChannel,
         CHANNEL_DELETE: removeChannel,
