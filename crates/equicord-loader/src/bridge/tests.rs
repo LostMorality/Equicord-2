@@ -29523,6 +29523,9 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
         }));
         equicord.gateway.on("test:action", ({action,value}) => active?.onAction(action,value));
         equicord.gateway.on("test:guild", () => { guild = "20"; });
+        equicord.gateway.on("test:attachment", () => messages.push({
+            id:"9", type:0, author:{id:"11"}, content:"", attachments:[{id:"10", filename:"photo.jpg"}]
+        }));
         equicord.gateway.on("test:commands", () => {
             messages.push(
                 {id:"6", type:0, author:{id:"17", username:"Search"}, embeds:[{title:"Spoiler"}]},
@@ -29611,6 +29614,15 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
     settings_model::set("plugins.NoBlockedMessages.alsoHideIgnoredUsers", false);
     rig.before("equicord:keydown", up);
     assert_eq!(rig.storage("QuickReply")["title"], "Reply to Prefix");
+    rig.after("equicord:channel-select", "{}");
+    rig.after("test:attachment", "{}");
+    rig.before("equicord:keydown", edit);
+    rig.after("test:action", r#"{"action":"draft","value":"photo caption"}"#);
+    rig.after("test:action", r#"{"action":"submit"}"#);
+    assert_eq!(
+        rig.storage("QuickReply")["edit"],
+        json!({"url":"/channels/100/messages/9","body":{"content":"photo caption"}})
+    );
     settings_model::remove("plugins.BlockKeywords.ignoreBlockedMessages");
     settings_model::remove("plugins.BlockKeywords.blockedWords");
     settings_model::remove("plugins.BlockKeywords.enabled");

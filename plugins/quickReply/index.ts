@@ -68,7 +68,7 @@ function onKeyDown(event: KeyboardEvent) {
     const messages = MessageStore.getMessages(channelId, 100).filter(message => {
         const author = message.author?.id;
         if (!author || !message.id || message.deleted || (message.flags & 64) || ![0, 19].includes(message.type)) return false;
-        if (edit && (author !== viewer || !message.content)) return false;
+        if (edit && (author !== viewer || (!message.content && !message.attachments?.length))) return false;
         if ((ignore || blocked?.enabled) && suppressed(author, ignore || hideIgnored)) return false;
         if (!blocked?.enabled) return true;
         if (author !== viewer && keywords?.enabled && keywords.ignoreBlockedMessages !== false && containsBlockedKeywords(message, keywords)) return false;
@@ -89,7 +89,7 @@ function onKeyDown(event: KeyboardEvent) {
     if (editing !== edit) draft = "";
     editing = edit;
     target = next;
-    if (edit) draft = next.content;
+    if (edit) draft = next.content ?? "";
     mention = settings.store.shouldMention !== MentionOptions.DISABLED;
     if (settings.store.shouldMention === MentionOptions.NO_REPLY_MENTION_PLUGIN && Settings.plugins.NoReplyMention?.enabled) {
         const prefs = Settings.plugins.NoReplyMention;
