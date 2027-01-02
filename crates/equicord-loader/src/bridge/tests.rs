@@ -19530,9 +19530,10 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
                         equicord.storage.set("request", req);
                         if (req.url.endsWith("/empty")) return { body: [] };
                         if (req.query.type === 0) return { body: Array.from({length: 7}, (_, i) => ({ id: String(33 + i), username: "person" + i })) };
-                        return { body: [{id:"33", username:"tester", global_name:"Display"}] };
+                        return { body: [{id:"33", username:"tester", global_name:"Display"}, {id:"39", username:"person6"}] };
                     }
                 },
+                stores: { ...equicord.stores, relationship: id => ({type: id === "39" ? 2 : 0}) },
                 ui: {
                     ...equicord.ui,
                     modals: {
@@ -19551,7 +19552,7 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
         ]
         .concat(),
     );
-    let mut message = json!({"reactions":[{"emoji":{"name":"empty"},"count":1},{"emoji":{"name":"qa","id":"44"},"count":8,"count_details":{"normal":7,"burst":1}}]});
+    let mut message = json!({"reactions":[{"emoji":{"name":"empty"},"count":1},{"emoji":{"name":"qa","id":"44"},"count":9,"count_details":{"normal":7,"burst":2}}]});
     use crate::plugin_api::{extensions, message_accessories as accessories};
     message["channel_id"] = json!("11");
     message["id"] = json!("22");
@@ -19580,7 +19581,7 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
             .as_array()
             .unwrap()
             .len(),
-        1
+        2
     );
     assert_eq!(stack["children"].as_array().unwrap().len(), 5);
     assert_eq!(group[1]["children"][0]["text"], "+2");
@@ -19594,6 +19595,20 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
     assert_eq!(stack["avatarOverlap"], 6);
     assert_eq!(stack["children"][0]["action"], "user:33");
     assert_eq!(stack["children"][0]["children"][0]["type"], "avatar");
+    settings_model::set("plugins.NoBlockedMessages.enabled", true);
+    for limit in [5, 6] {
+        settings_model::put("plugins.WhoReacted.reactorLimit", json!(limit));
+        accessories::invalidate_slot(accessories::ACCESSORY, 11, 22);
+        let entries = extensions::visible_for_slot(accessories::ACCESSORY);
+        accessories::resolve(11, 22, entries, || None);
+        rig.pump();
+        assert!(accessories::reaction_stack(11, 22, "44", true).is_some());
+        let normal = accessories::reaction_stack(11, 22, "44", false);
+        assert_eq!(normal.is_some(), limit == 6);
+        if let Some(normal) = normal {
+            assert_eq!(normal.meta["node"]["children"][1]["children"][0]["text"], "+1");
+        }
+    }
     rig.after(
         "MESSAGE_REACTION_ADD",
         r#"{"channel_id":"11","message_id":"22","emoji":{"name":"qa","id":"44"},"user_id":"33","burst":true}"#,
@@ -19610,12 +19625,14 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
     let result = rig.storage("WhoReacted");
     assert_eq!(result["request"]["url"], "/channels/11/messages/22/reactions/qa%3A44");
     assert_eq!(result["request"]["query"]["type"], 1);
+    assert_eq!(result["body"]["children"].as_array().unwrap().len(), 1);
     let row = &result["body"]["children"][0]["children"];
     assert_eq!(row[0]["type"], "avatar");
     assert_eq!(row[1]["type"], "user_mention");
     assert_eq!(row[1]["name"], "Display");
     assert!(row[2]["text"].as_str().unwrap().starts_with("tester at "));
     settings_model::set("plugins.ReactionTimestamps.enabled", false);
+    settings_model::set("plugins.NoBlockedMessages.enabled", false);
     rig.disable("WhoReacted");
 }
 

@@ -50,7 +50,7 @@ function choices(channelId: string, reactions?: Reaction[]) {
     const items: { key: string; label: string; type: number; count: number; }[] = [];
     for (const reaction of reactions) {
         const { emoji, count, count_details } = reaction;
-        if (!emoji?.name || (settings.store.reactorLimit > 0 && count > settings.store.reactorLimit)) continue;
+        if (!emoji?.name) continue;
         const key = emoji.id ? emoji.name + ":" + emoji.id : emoji.name;
         const label = emoji.id ? ":" + emoji.name + ":" : emoji.name;
         const normal = count_details?.normal ?? count;
@@ -125,15 +125,18 @@ function reactors(channelId: string, messageId: string, item: Item) {
     return result;
 }
 
-async function bubbles(channelId: string, messageId: string, item: Item): Promise<Equicord.UiNode | null> {
-    const users = await reactors(channelId, messageId, item);
-    const hideBlocked = isPluginEnabled("NoBlockedMessages");
-    const visible = users.filter(user => {
-        if (!hideBlocked) return true;
+function visibleReactors(users: Reactor[]) {
+    if (!isPluginEnabled("NoBlockedMessages")) return users;
+    return users.filter(user => {
         const rel = RelationshipStore.getRelationship(user.id);
         return rel?.type !== 2 && !(rel?.user_ignored && Settings.plugins.NoBlockedMessages?.alsoHideIgnoredUsers !== false);
     });
-    if (!visible.length) return null;
+}
+
+async function bubbles(channelId: string, messageId: string, item: Item): Promise<Equicord.UiNode | null> {
+    const users = await reactors(channelId, messageId, item);
+    const visible = visibleReactors(users);
+    if (!visible.length || (settings.store.reactorLimit > 0 && visible.length > settings.store.reactorLimit)) return null;
     const key = [channelId, messageId, item.type, item.key].join(":");
     const avatars: Equicord.UiNode[] = visible.slice(0, 5).map(user => {
         const avatar = reactorAvatar(user, 22);
@@ -172,7 +175,7 @@ async function showReactors(channelId: string, messageId: string, selected: stri
         });
         if (panel !== modal) return;
         if (!Array.isArray(body)) throw new Error();
-        const children = body.map(user => reactorRow(user, settings.store.clickableAvatars, timestamp(channelId, messageId, item, user.id)));
+        const children = visibleReactors(body).map(user => reactorRow(user, settings.store.clickableAvatars, timestamp(channelId, messageId, item, user.id)));
         if (!children.length) children.push({ type: "text", text: "No reactions remain." });
         if (item.count > body.length && body.length === 100) {
             children.push({ type: "text", text: "Showing the first 100 users.", color: "muted" });
