@@ -12317,6 +12317,22 @@ fn vc_narrator_speaks_the_viewed_servers_nickname_and_only_local_toggles() {
         r#"{"guild_id":"500000000000000002","mentions":[{"id":"1","member":{"nick":null}}]}"#,
     );
     assert_eq!(join(&mut rig, Value::Null), "Renamed");
+    for (event, name) in [("RELATIONSHIP_ADD", "Friend"), ("RELATIONSHIP_UPDATE", "Contact")] {
+        let data = json!({"id":"1","type":1,"user":{"id":"1","username":"nobody","global_name":name}}).to_string();
+        state::ingest(event, &data);
+        rig.after(event, &data);
+        assert_eq!(join(&mut rig, Value::Null), name);
+    }
+    rig.after(
+        "MESSAGE_REACTION_ADD",
+        r#"{"guild_id":"500000000000000002","user_id":"1","member":{"nick":"Reactor"}}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Reactor");
+    rig.after(
+        "THREAD_MEMBERS_UPDATE",
+        r#"{"guild_id":"500000000000000002","added_members":[{"user_id":"1","member":{"nick":"Writer"}}]}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Writer");
 
     state::ingest("READY", &ready);
     rig.after("READY", &ready);

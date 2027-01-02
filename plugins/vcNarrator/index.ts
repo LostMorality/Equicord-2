@@ -1,6 +1,7 @@
 import { definePluginSettings, migrateSettingFromStorage, migrateSettingsFromPlugin } from "@api/Settings";
 import { ChannelStore, GuildStore, SelectedChannelStore, UserStore, VoiceStateStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
+import { memberEvents } from "@utils/memberEvents";
 import { requestSpeechVoices, selfVoiceState, speak } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -205,11 +206,15 @@ function recordMember(guildId: string | undefined, m: Record<string, any>): void
     else nicknames.delete(`${guildId}:${id}`);
 }
 
+function userChanged({ user }: Record<string, any>) {
+    if (user?.id && userIdentities.has(user.id)) recordUser(user.id, user.username, user.global_name);
+}
+
 function messageChanged({ guild_id, author, member, mentions }: Record<string, any>) {
     function update(user: Record<string, any>, profile?: Record<string, any>) {
         if (!user?.id) return;
         if (guild_id && profile?.nick !== undefined) recordMember(guild_id, { user, nick: profile.nick });
-        else if (userIdentities.has(user.id)) recordUser(user.id, user.username, user.global_name);
+        else userChanged({ user });
     }
 
     update(author, member);
@@ -355,6 +360,12 @@ definePlugin({
     },
 
     gateway: {
+        ...memberEvents((guildId, members) => {
+            for (const member of members) recordMember(guildId, member);
+        }),
+        RELATIONSHIP_ADD: userChanged,
+        RELATIONSHIP_UPDATE: userChanged,
+        CHANNEL_RECIPIENT_ADD: userChanged,
         "equicord:speech-voices"(data: { voices: Voice[] | null; }) {
             voices = data.voices;
             if (voices?.length && settings.store.voice && !voices.some(v => v.name === settings.store.voice)) {
@@ -386,20 +397,11 @@ definePlugin({
         GUILD_CREATE(g: Record<string, any>) {
             recordGuild(g);
         },
-        GUILD_MEMBER_ADD(m) {
-            recordMember(m.guild_id, m);
-        },
-        GUILD_MEMBER_UPDATE(m) {
-            recordMember(m.guild_id, m);
-        },
         GUILD_MEMBER_REMOVE({ guild_id, user }) {
             if (user?.id) nicknames.delete(`${guild_id}:${user.id}`);
         },
         MESSAGE_CREATE: messageChanged,
         MESSAGE_UPDATE: messageChanged,
-        GUILD_MEMBERS_CHUNK(data: Record<string, any>) {
-            for (const m of data?.members ?? []) recordMember(data.guild_id, m);
-        },
         "equicord:self-voice-state"(state: { mute: boolean; deaf: boolean; }) {
             updateSelfVoice(state, userChannels.get(selfId ?? UserStore.getCurrentUser()?.id));
         },
