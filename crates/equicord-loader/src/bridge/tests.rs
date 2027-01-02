@@ -34698,7 +34698,9 @@ fn expression_manager_only_offers_the_selected_image_or_emoji() {
         &json!({
             "id":"222", "channel_id":"111", "message_snapshots":[{"message":{"attachments":[
                 {"id":"33","url":"https://example.invalid/image.png","filename":"image.png"},
-                {"id":"44","url":"https://example.invalid/log.txt","content_type":"text/plain"}
+                {"id":"44","url":"https://example.invalid/log.txt","content_type":"text/plain"},
+                {"id":"45","url":"https://example.invalid/log.png","content_type":"text/plain"},
+                {"id":"46","url":"https://example.invalid/blob","content_type":"image/webp"}
             ]}}]
         })
         .to_string(),
@@ -34770,6 +34772,8 @@ fn expression_manager_only_offers_the_selected_image_or_emoji() {
     for (nav, id, field, value, message, visible) in [
         ("image-context", upload, "attachmentId", "33", None, true),
         ("image-context", upload, "attachmentId", "44", None, false),
+        ("image-context", upload, "attachmentId", "45", None, false),
+        ("message", upload, "attachmentId", "46", Some("222"), true),
         ("image-context", upload, "attachmentId", "55", None, false),
         ("message", upload, "attachmentId", "44", Some("222"), false),
         ("message", upload, "attachmentId", "33", Some("222"), true),

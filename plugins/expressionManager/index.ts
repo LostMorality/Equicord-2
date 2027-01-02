@@ -376,7 +376,9 @@ function registerMenus(): void {
                     return message?.attachments?.find((item: any) =>
                         (!attachmentId || item?.id === attachmentId)
                         && typeof item?.url === "string"
-                        && (String(item.content_type ?? "").startsWith("image/") || /\.(?:png|jpe?g|gif|webp)(?:\?|$)/i.test(item.url)),
+                        && (item.content_type
+                            ? /^image\//i.test(item.content_type)
+                            : /\.(?:png|jpe?g|gif|webp)(?:\?|$)/i.test(item.url)),
                     );
                 };
                 const cached = messageId ? MessageStore.getMessage(channelId, messageId) : undefined;
