@@ -287,7 +287,8 @@ definePlugin({
         const menuItem = {
             id: "vc-emoji-alias-set",
             label: "Add alias",
-            render({ emojiId, selectedText, channelId, messageId }: Equicord.ContextMenuContext) {
+            render({ emojiId, stickerId, attachmentId, selectedText, channelId, messageId }: Equicord.ContextMenuContext) {
+                if (stickerId || attachmentId) return null;
                 const raw = channelId && messageId ? MessageStore.getMessage(channelId, messageId) : undefined;
                 const message = raw?.message_snapshots?.[0]?.message ?? raw;
                 const content: string = typeof message?.content === "string" ? message.content : "";

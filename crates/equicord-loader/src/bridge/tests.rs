@@ -26824,13 +26824,15 @@ fn favorite_emoji_first_targets_the_clicked_emoji_and_orders_alias_choices() {
     let editor = rig.render_ui(plugin, "aliases").unwrap();
     assert_eq!(editor["children"][0]["children"][1]["action"], "edit:yay");
     let id = "vc-emoji-alias-set";
-    for (nav, emoji) in [
-        ("message", None),
-        ("image-context", Some(favorite)),
-        ("image-context", Some("333")),
+    for (nav, field, emoji) in [
+        ("message", "emojiId", None),
+        ("image-context", "emojiId", Some(favorite)),
+        ("image-context", "emojiId", Some("333")),
+        ("image-context", "attachmentId", Some("34")),
+        ("message", "stickerId", Some("35")),
     ] {
         let menu = json!({
-            "navId":nav, "channelId":"100", "messageId":"200", "emojiId":emoji,
+            "navId":nav, "channelId":"100", "messageId":"200", (field):emoji,
             "rows":[{"owner":plugin,"target":nav,"id":id}], "answers":{}
         });
         let Some(Verdict::Replace(data)) = rig.before(crate::plugin_api::context_menu::OPEN_EVENT, &menu.to_string())
@@ -26847,7 +26849,7 @@ fn favorite_emoji_first_targets_the_clicked_emoji_and_orders_alias_choices() {
         } else if emoji == Some(favorite) {
             assert_eq!(answer["label"], "Add alias for :happy:");
         } else {
-            assert!(answer.is_null());
+            assert!(answer.is_null(), "{field} {answer}");
         }
     }
     crate::api::state::ingest(
