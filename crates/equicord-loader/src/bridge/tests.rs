@@ -9793,6 +9793,37 @@ fn sticker_blocker_restores_only_unchanged_fields_after_message_edits() {
 }
 
 #[test]
+fn sticker_blocker_applies_the_current_list_to_an_open_channel() {
+    use crate::api::state;
+    use crate::plugin_api::extensions;
+
+    let mut rig = Rig::new();
+    state::reset();
+    let _requests = rig.record_rest();
+    extensions::record_active_channel(300000000000000001);
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"22","channel_id":"300000000000000001","sticker_items":[{"id":"777"},{"id":"888"}]}"#,
+    );
+    let visible = || state::query("message", "300000000000000001", "22")["sticker_items"].clone();
+    let key = "plugins.StickerBlocker.blockedStickers";
+    settings_model::put(key, json!("777"));
+    rig.builtin("StickerBlocker");
+    assert_eq!(visible(), json!([{"id":"888"}]));
+    settings_model::put(key, json!("888"));
+    rig.engine.handle(Task::Setting(key.into()));
+    rig.pump();
+    assert_eq!(visible(), json!([{"id":"777"}]));
+    settings_model::put(key, json!(""));
+    rig.engine.handle(Task::Setting(key.into()));
+    rig.pump();
+    assert_eq!(visible(), json!([{"id":"777"},{"id":"888"}]));
+    rig.disable("StickerBlocker");
+    extensions::clear_active_channel();
+    state::reset();
+}
+
+#[test]
 fn sticker_blocker_restores_history_in_order_and_preserves_legacy_fields() {
     use crate::api::state::{ingest, query, reset};
 
