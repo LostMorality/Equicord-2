@@ -230,7 +230,7 @@ definePlugin({
         },
         RELATIONSHIP_UPDATE(rel: { id?: string; type?: number; user?: { id?: string } }) {
             const id = rel?.id ?? rel?.user?.id;
-            if (typeof id !== "string") return;
+            if (typeof id !== "string" || rel.type == null) return;
             friends.delete(id);
             blocked.delete(id);
             if (rel.type === 1) friends.add(id);

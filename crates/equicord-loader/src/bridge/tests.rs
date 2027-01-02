@@ -6378,6 +6378,7 @@ fn relationship_notifier_toasts_removals_offline_and_live() {
     };
     assert_eq!(names("guilds"), json!({"11":"Kept Server","12":"New Server"}));
     assert_eq!(names("groups"), json!({"21":"a, b"}));
+    rig.after("RELATIONSHIP_UPDATE", r#"{"id":"31","nickname":"Pal"}"#);
     assert_eq!(stored("friends"), json!({"friends":["31","41"],"requests":["42"]}));
 
     rig.after(
@@ -7294,6 +7295,8 @@ fn no_blocked_messages_filters_blocked_ignored_replies_and_overrides() {
         .to_string(),
     );
 
+    rig.after("RELATIONSHIP_UPDATE", r#"{"id":"200","nickname":null}"#);
+    rig.after("RELATIONSHIP_UPDATE", r#"{"id":"201","nickname":"Pal"}"#);
     assert!(matches!(
         rig.before(
             "MESSAGE_CREATE",
@@ -8185,6 +8188,10 @@ fn ping_notifications_follow_thread_renames_and_deletions() {
     rig.builtin("PingNotifications");
     CARDS.store(true, Ordering::Relaxed);
     let message = r#"{"channel_id":"11","author":{"id":"1","username":"nobody"},"mentions":[{"id":"848339671629299742"}],"content":"hello"}"#;
+    rig.after("RELATIONSHIP_ADD", r#"{"id":"1","type":2}"#);
+    rig.after("RELATIONSHIP_UPDATE", r#"{"id":"1","nickname":null}"#);
+    rig.after("MESSAGE_CREATE", message);
+    rig.after("RELATIONSHIP_REMOVE", r#"{"id":"1"}"#);
     rig.after("MESSAGE_CREATE", message);
     for (event, data) in [
         ("THREAD_UPDATE", r#"{"guild_id":"10","id":"11","name":"new"}"#),
@@ -12372,6 +12379,7 @@ fn moyai_vc_narrator_exit_sounds_and_hop_on_drive_os_natives() {
     crate::plugin_api::extensions::record_active_channel(300000000000000001);
     rig.builtin("Moyai");
     rig.after("READY", r#"{"relationships":[{"id":"999","type":2}]}"#);
+    rig.after("RELATIONSHIP_UPDATE", r#"{"id":"999","nickname":null}"#);
     rig.after(
         "MESSAGE_CREATE",
         r#"{"channel_id":"300000000000000001","author":{"id":"200","bot":false},"content":"bro 🗿"}"#,
@@ -19634,6 +19642,8 @@ fn cancel_friend_request_adds_its_profile_button_when_enabled_mid_session() {
             .map(|entry| entry.target)
             .collect::<Vec<_>>()
     };
+    assert_eq!(targets(), ["1"]);
+    rig.after("RELATIONSHIP_UPDATE", r#"{"id":"1","nickname":null}"#);
     assert_eq!(targets(), ["1"]);
     rig.disable("CancelFriendRequest");
     assert!(targets().is_empty());

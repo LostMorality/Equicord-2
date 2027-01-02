@@ -406,6 +406,7 @@ definePlugin({
             save();
         },
         RELATIONSHIP_UPDATE(relationship: Relationship) {
+            if (relationship.type == null) return;
             track(relationship);
             save();
         },

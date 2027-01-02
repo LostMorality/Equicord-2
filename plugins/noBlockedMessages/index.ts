@@ -65,13 +65,13 @@ interface RelationshipEntry {
     user?: { id?: string };
 }
 
-function recordRelationship(rel: RelationshipEntry): void {
+function recordRelationship(rel: RelationshipEntry, partial = false): void {
     const id = rel.id ?? rel.user?.id;
     if (typeof id !== "string" || !id) return;
     if (rel.type === 2) blockedUsers.add(id);
-    else blockedUsers.delete(id);
+    else if (!partial || rel.type != null) blockedUsers.delete(id);
     if (rel.user_ignored) ignoredUsers.add(id);
-    else ignoredUsers.delete(id);
+    else if (!partial || rel.user_ignored != null) ignoredUsers.delete(id);
 }
 
 function cacheMessageAuthor(id: unknown, authorId: unknown): void {
@@ -221,7 +221,7 @@ definePlugin({
             history.refresh();
         },
         RELATIONSHIP_UPDATE(data: RelationshipEntry) {
-            if (data) recordRelationship(data);
+            if (data) recordRelationship(data, true);
             history.refresh();
         },
         RELATIONSHIP_REMOVE(data: RelationshipEntry) {
