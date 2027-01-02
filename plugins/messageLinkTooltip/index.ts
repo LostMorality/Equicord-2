@@ -13,6 +13,7 @@ interface Target {
     guildId?: string;
     sources: Set<string>;
     pending?: boolean;
+    missing?: boolean;
     preview?: Record<string, any>;
 }
 
@@ -23,6 +24,13 @@ function invalidate(id: string) {
     if (!target) return;
     targets.delete(id);
     for (const source of target.sources) refreshMessageAccessories(source);
+}
+
+function refreshChannel({ channelId }: { channelId: string }) {
+    for (const [id, target] of targets) {
+        if (target.channelId === channelId && target.missing && MessageStore.getMessage(channelId, id))
+            invalidate(id);
+    }
 }
 
 const settings = definePluginSettings({
@@ -105,7 +113,9 @@ definePlugin({
                 target.parentId = source?.parent_id;
                 if (target.sources.size >= 300) target.sources.delete(target.sources.values().next().value!);
                 target.sources.add(messageId);
-                const msg = MessageStore.getMessage(channel, id) ?? target.preview ?? attached;
+                const stored = MessageStore.getMessage(channel, id);
+                target.missing = !stored;
+                const msg = stored ?? target.preview ?? attached;
                 const tooltip = msg ? previewText(msg, compact, forward && reference ? "Forwarded message" : "Unknown User") : target.pending ? "Loading..." : "Preview message";
                 if (!tooltip) continue;
                 children.push({
@@ -134,6 +144,11 @@ definePlugin({
         USER_SETTINGS_PROTO_UPDATE() {
             if (settings.store.display === "auto" && targets.size) refreshMessageAccessories();
         },
+        MESSAGE_CREATE({ id, channel_id }) {
+            if (targets.get(id)?.channelId === channel_id) invalidate(id);
+        },
+        "equicord:messages-loaded": refreshChannel,
+        "equicord:channel-hydrated": refreshChannel,
         MESSAGE_UPDATE(data) {
             invalidate(data.id);
         },

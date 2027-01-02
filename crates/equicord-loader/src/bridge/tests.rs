@@ -15834,6 +15834,63 @@ fn message_link_tooltips_load_on_hover_and_use_reply_and_forward_content() {
 }
 
 #[test]
+fn message_link_tooltips_follow_late_messages_and_history_in_the_target_channel() {
+    use crate::api::state;
+    use crate::plugin_api::{extensions, message_accessories};
+
+    let mut rig = Rig::new();
+    state::reset();
+    let rest = rig.record_rest();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"23","type":1}"#);
+    let plugin = "MessageLinkTooltip";
+    let display = "plugins.MessageLinkTooltip.display";
+    settings_model::put(display, json!("cozy"));
+    rig.builtin(plugin);
+    let render = |id| {
+        let entries = extensions::visible_for_slot("message_accessory");
+        message_accessories::resolve(23, id, entries, || None)
+            .into_iter()
+            .find_map(|child| child.entry)
+            .map(|entry| entry.meta["node"]["children"][0].clone())
+            .unwrap_or_default()
+    };
+    for (id, target) in [(91, "90"), (92, "89"), (93, "88")] {
+        let node = rig.message_accessory(plugin, 23, id, json!({"message_reference":{"message_id":target}}));
+        assert_eq!(node["children"][0]["tooltip"], "Preview message");
+    }
+    let late = r#"{"channel_id":"23","id":"90","content":"late","author":{"username":"nobody"}}"#;
+    state::ingest("MESSAGE_CREATE", late);
+    rig.after("MESSAGE_CREATE", late);
+    render(91);
+    rig.pump();
+    assert_eq!(render(91)["tooltip"], "nobody\nlate");
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"23","id":"89","content":"older","author":{"username":"nobody"}}"#,
+    );
+    rig.after("equicord:messages-loaded", r#"{"channelId":"24"}"#);
+    render(92);
+    rig.pump();
+    assert_eq!(render(92)["tooltip"], "Preview message");
+    rig.after("equicord:messages-loaded", r#"{"channelId":"23"}"#);
+    render(92);
+    rig.pump();
+    assert_eq!(render(92)["tooltip"], "nobody\nolder");
+    assert!(render(92)["hoverMessageId"].is_null());
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"23","id":"88","content":"cached","author":{"username":"nobody"}}"#,
+    );
+    rig.after("equicord:channel-hydrated", r#"{"channelId":"23"}"#);
+    render(93);
+    rig.pump();
+    assert_eq!(render(93)["tooltip"], "nobody\ncached");
+    assert!(rest.lock().unwrap().is_empty());
+    settings_model::remove(display);
+    state::reset();
+}
+
+#[test]
 fn message_link_tooltips_retry_server_errors_and_follow_compact_mode() {
     use crate::plugin_api::{extensions, message_accessories};
     use std::sync::atomic::{AtomicUsize, Ordering};
