@@ -7733,6 +7733,50 @@ fn muted_server_badges_follow_voice_and_mute_changes() {
 }
 
 #[test]
+fn server_list_indicators_count_only_the_current_users_pending_requests() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    let ready = r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"10"}],"guild_join_requests":[{"guild_id":"10"},{"guild_id":"11","application_status":"SUBMITTED"}]}"#;
+    state::reset();
+    state::ingest("READY", ready);
+    let key = "plugins.ServerListIndicators.mode";
+    settings_model::put(key, json!(1));
+    rig.builtin("ServerListIndicators");
+    rig.after("READY", ready);
+    let tooltip = || {
+        crate::plugin_api::extensions::visible_for_slot("server_list")
+            .into_iter()
+            .find(|entry| entry.owner == "ServerListIndicators")
+            .unwrap()
+            .meta["tooltip"]
+            .clone()
+    };
+    assert_eq!(tooltip(), "2 Servers");
+    let request = r#"{"guild_id":"12","request":{"user_id":"848339671629299742"},"status":"STARTED"}"#;
+    rig.after("GUILD_JOIN_REQUEST_CREATE", request);
+    rig.after("GUILD_JOIN_REQUEST_UPDATE", request);
+    rig.after(
+        "GUILD_JOIN_REQUEST_CREATE",
+        r#"{"guild_id":"13","request":{"user_id":"1"},"status":"SUBMITTED"}"#,
+    );
+    rig.after("GUILD_JOIN_REQUEST_DELETE", r#"{"guild_id":"11","user_id":"1"}"#);
+    assert_eq!(tooltip(), "3 Servers");
+    rig.after(
+        "GUILD_JOIN_REQUEST_UPDATE",
+        r#"{"guild_id":"12","request":{"user_id":"848339671629299742"},"status":"REJECTED"}"#,
+    );
+    assert_eq!(tooltip(), "2 Servers");
+    rig.after(
+        "GUILD_JOIN_REQUEST_DELETE",
+        r#"{"guild_id":"11","user_id":"848339671629299742"}"#,
+    );
+    assert_eq!(tooltip(), "1 Servers");
+    settings_model::remove(key);
+    state::reset();
+}
+
+#[test]
 fn new_guild_settings_applies_once_per_joined_folder_member() {
     use crate::api::state;
     use crate::plugin_api::user_settings;
