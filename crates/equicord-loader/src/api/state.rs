@@ -760,6 +760,8 @@ fn record_guild(state: &mut ClientState, guild: &Value, self_member: Option<Valu
         "icon": field("icon").cloned().unwrap_or(Value::Null),
         "owner_id": field("owner_id").cloned().unwrap_or(Value::Null),
         "rules_channel_id": field("rules_channel_id"),
+        "system_channel_id": field("system_channel_id"),
+        "public_updates_channel_id": field("public_updates_channel_id"),
         "default_message_notifications": field("default_message_notifications"),
         "features": field("features").cloned().unwrap_or_else(|| json!([])),
         "premium_tier": field("premium_tier"),
@@ -3691,6 +3693,29 @@ mod tests {
                 { "user_id": "1", "roles": [] }
             ])
         );
+        reset();
+    }
+
+    #[test]
+    fn dragify_keeps_invite_channels_until_the_server_clears_them() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest(
+            "READY",
+            r#"{"guilds":[{"id":"10","properties":{"system_channel_id":"11","rules_channel_id":"12","public_updates_channel_id":"13"}}]}"#,
+        );
+        ingest("GUILD_UPDATE", r#"{"id":"10","name":"renamed"}"#);
+        let guild = query("guild", "10", "");
+        assert_eq!(guild["system_channel_id"], "11");
+        assert_eq!(guild["rules_channel_id"], "12");
+        assert_eq!(guild["public_updates_channel_id"], "13");
+        ingest(
+            "GUILD_UPDATE",
+            r#"{"id":"10","system_channel_id":null,"public_updates_channel_id":"14"}"#,
+        );
+        let guild = query("guild", "10", "");
+        assert!(guild["system_channel_id"].is_null());
+        assert_eq!(guild["public_updates_channel_id"], "14");
         reset();
     }
 
