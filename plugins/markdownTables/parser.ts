@@ -58,7 +58,7 @@ export function parseTables(content: string): Table[] {
     for (let start = 0; start < rows.length - 1; start++) {
         const first = rows[start];
         const next = rows[start + 1];
-        if (!first || first.cells.length < 2 || first.separator || !next) continue;
+        if (!first || first.cells.length < 2 || !next) continue;
         const header = next.separator;
         if (!header && (!first.outer || first.cells.length < 3)) continue;
         const columns = header ? next.cells : first.cells;
@@ -75,7 +75,6 @@ export function parseTables(content: string): Table[] {
         while (cursor < rows.length) {
             const row = rows[cursor];
             if (row) {
-                if (row.separator || rows[cursor + 1]?.separator) break;
                 if (!header && (!row.outer || row.cells.length < 3)) break;
                 table.rows.push(row.cells);
                 cursor++;
