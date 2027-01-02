@@ -26703,12 +26703,15 @@ fn gif_collections_picker_browses_and_ignores_stale_tile_clicks() {
     rig.load(
         NAME,
         &[
-            "((equicord) => {\n",
+            "equicord.gateway.on('test:favorites', data => equicord.storage.set('favorites', data)); ((equicord) => {\n",
             code,
             r#"
             })({
                 ...equicord,
-                stores: { ...equicord.stores, channel: id => ({ id, type: 1 }), activeChannelId: () => "11" },
+                stores: {
+                    ...equicord.stores, channel: id => ({ id, type: 1 }), activeChannelId: () => "11",
+                    frecency: () => ({favoriteGifs:{gifs:equicord.storage.get("favorites") || {}}})
+                },
                 dataStore: {
                     ...equicord.dataStore,
                     async get() { return [{name:"gc:Test",gifs:["https://example.org/test.gif"]},{name:"gc:Z",gifs:[]}]; },
@@ -26771,6 +26774,11 @@ fn gif_collections_picker_browses_and_ignores_stale_tile_clicks() {
     let folder = picker().unwrap().meta;
     assert_eq!(folder["heading"], "Test");
     assert_eq!(folder["items"][0]["src"], "https://example.org/test.gif");
+    assert_eq!(folder["items"][0]["favorite"], false);
+    rig.after("test:favorites", r#"{"https://example.org/test.gif":{"order":1}}"#);
+    rig.after("USER_SETTINGS_PROTO_UPDATE", r#"{"settings":{"type":2}}"#);
+    rig.pump();
+    assert_eq!(picker().unwrap().meta["items"][0]["favorite"], true);
     let patch = crate::plugin_api::context_menu::PATCH_EVENT;
     let provider = json!({
         "navId":"gif-picker","navIds":["gif-picker"],"pickerOwner":"GifProviderSwitcher","children":[],

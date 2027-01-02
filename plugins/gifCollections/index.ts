@@ -1161,6 +1161,12 @@ definePlugin({
         "gif-picker": addCollectionPatch,
     },
 
+    gateway: {
+        USER_SETTINGS_PROTO_UPDATE(data) {
+            if (selected && (data.settings ?? data).type === 2) publish();
+        },
+    },
+
     async start() {
         const token = ++generation;
         started = true;
