@@ -41109,6 +41109,21 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
     rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({}));
     assert!(meta()["popout"].is_null(), "the panel stayed open");
 
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"channelId":"157"}));
+    rig.pump();
+    let sync = r#"{"guild_id":"17","threads":[{"id":"157","type":11,"name":"late thread"}]}"#;
+    crate::api::state::ingest("THREAD_LIST_SYNC", sync);
+    rig.after("THREAD_LIST_SYNC", sync);
+    assert_eq!(meta()["popout"]["children"][0]["title"], "late thread");
+    for guild in ["18", "17"] {
+        let removed = json!({"id":guild}).to_string();
+        crate::api::state::ingest("GUILD_DELETE", &removed);
+        rig.after("GUILD_DELETE", &removed);
+        assert_eq!(meta()["popout"].is_null(), guild == "17");
+    }
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({}));
+    assert!(meta()["popout"].is_null());
+
     crate::api::state::ingest(
         "THREAD_CREATE",
         r#"{"id":"155","type":11,"name":"old","guild_id":"17"}"#,

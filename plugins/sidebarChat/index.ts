@@ -52,6 +52,7 @@ const cleanups: (() => void)[] = [];
 const openPopoutChannelIds = new Set<string>();
 let running = false;
 let activeChannelId = "";
+let activeGuildId: string | undefined;
 let previousChannelId = "";
 type Message = Record<string, any>;
 type Change = (messages: Message[]) => Message[];
@@ -113,8 +114,7 @@ async function resolveDmChannelId(userId: string): Promise<string | null> {
     }
 }
 
-function getChannelTitle(channelId: string): string {
-    const channel = ChannelStore.getChannel(channelId);
+function getChannelTitle(channel: ReturnType<typeof ChannelStore.getChannel>): string {
     if (!channel) return "Chat";
     if (channel.type === 1 || channel.type === 3) {
         if (channel.name) return String(channel.name);
@@ -130,9 +130,8 @@ function getChannelTitle(channelId: string): string {
     return String(channel.name || "Chat");
 }
 
-function panel(): Equicord.UiNode | null {
+function panel(name: string): Equicord.UiNode | null {
     if (!activeChannelId) return null;
-    const name = getChannelTitle(activeChannelId);
     const isPopout = openPopoutChannelIds.has(activeChannelId);
     const controls: Equicord.UiNode[] = [
         {
@@ -191,12 +190,15 @@ function panel(): Equicord.UiNode | null {
 
 function renderPanel() {
     const active = Boolean(activeChannelId);
+    const channel = active ? ChannelStore.getChannel(activeChannelId) : undefined;
+    activeGuildId = channel?.guild_id ?? undefined;
+    const name = getChannelTitle(channel);
     updateHeaderBarButton(BUTTON_ID, {
         icon: active ? "icons/PanelClosed.svg" : "icons/PanelOpen.svg",
-        tooltip: active ? `Sidebar Chat: ${getChannelTitle(activeChannelId)}` : "Open Sidebar Chat",
+        tooltip: active ? `Sidebar Chat: ${name}` : "Open Sidebar Chat",
         active,
         color: active ? "brand" : "default",
-        popout: panel(),
+        popout: panel(name),
     });
 }
 
@@ -390,8 +392,22 @@ definePlugin({
     },
 
     gateway: {
+        READY() {
+            if (activeChannelId) renderPanel();
+        },
+        GUILD_CREATE({ id }) {
+            if (activeChannelId && ChannelStore.getChannel(activeChannelId)?.guild_id === id) renderPanel();
+        },
+        GUILD_DELETE({ id }) {
+            if (activeGuildId && activeGuildId === id) removeChannel({ id: activeChannelId });
+        },
+        CHANNEL_CREATE: refreshChannel,
         CHANNEL_UPDATE: refreshChannel,
+        THREAD_CREATE: refreshChannel,
         THREAD_UPDATE: refreshChannel,
+        THREAD_LIST_SYNC({ guild_id }) {
+            if (activeChannelId && ChannelStore.getChannel(activeChannelId)?.guild_id === guild_id) renderPanel();
+        },
         CHANNEL_DELETE: removeChannel,
         THREAD_DELETE: removeChannel,
         RELATIONSHIP_ADD: refreshRecipient,
