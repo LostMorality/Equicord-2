@@ -16054,6 +16054,16 @@ fn linked_previews_recheck_visibility_when_roles_or_parent_permissions_change() 
             2,
         ),
         (
+            "PASSIVE_UPDATE_V2",
+            r#"{"guild_id":"100000000000000001","updated_members":[{"user_id":"848339671629299742","roles":[]},{"user_id":"1","roles":["2"]}]}"#,
+            0,
+        ),
+        (
+            "GUILD_MEMBER_LIST_UPDATE",
+            r#"{"guild_id":"100000000000000001","ops":[{"op":"UPDATE","item":{"member":{"user":{"id":"848339671629299742"},"roles":["2"]}}}]}"#,
+            2,
+        ),
+        (
             "GUILD_ROLE_DELETE",
             r#"{"guild_id":"100000000000000001","role_id":"2"}"#,
             0,
@@ -16139,6 +16149,18 @@ fn linked_previews_show_the_source_channels_icon_in_both_modes() {
         assert_eq!(
             location[0]["src"],
             "https://cdn.discordapp.com/avatars/1/new.png?size=256"
+        );
+        let passive = r#"{"guild_id":"100000000000000001","members":[{"user":{"id":"1","username":"nobody","global_name":"Guest","avatar":"late"}}]}"#;
+        state::ingest("PASSIVE_UPDATE_V1", passive);
+        rig.after("PASSIVE_UPDATE_V1", passive);
+        render();
+        rig.pump();
+        let entry = render().into_iter().find_map(|child| child.entry).unwrap();
+        let location = &entry.meta["node"]["children"][0]["children"][2]["children"];
+        assert_eq!(location[1]["text"], "Direct Message - @Guest");
+        assert_eq!(
+            location[0]["src"],
+            "https://cdn.discordapp.com/avatars/1/late.png?size=256"
         );
         let chunk = r#"{"guild_id":"100000000000000001","members":[{"user":{"id":"1","username":"nobody","global_name":null,"avatar":"pic"}}]}"#;
         state::ingest("GUILD_MEMBERS_CHUNK", chunk);

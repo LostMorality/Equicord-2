@@ -1,6 +1,7 @@
 import { refreshMessageAccessories } from "@api/MessageAccessories";
 import { ChannelStore, PermissionStore, UserStore } from "@api/Stores";
 import { PermissionsBits } from "@utils/constants";
+import { memberEvents } from "@utils/memberEvents";
 
 interface LinkTarget {
     channelId: string;
@@ -27,15 +28,13 @@ export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
         refresh({ id: guild_id });
     }
 
-    function refreshMember(data: Record<string, any>) {
-        if (!targets.size) return;
-        const id = data.user?.id ?? data.user_id;
-        if (!id) return;
-        if (id === UserStore.getCurrentUser()?.id) refresh({ id: data.guild_id });
-        else refresh({}, "", new Set([id]));
-    }
-
     return {
+        ...memberEvents((guildId, members) => {
+            if (!targets.size) return;
+            const self = UserStore.getCurrentUser()?.id;
+            const ids = new Set<string>(members.map(member => member?.user?.id ?? member?.user_id));
+            refresh({ id: self && ids.has(self) ? guildId : undefined }, "", ids);
+        }),
         CHANNEL_UPDATE: refresh,
         CHANNEL_DELETE: refresh,
         THREAD_UPDATE: refresh,
@@ -47,15 +46,6 @@ export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
         GUILD_ROLE_CREATE: refreshGuild,
         GUILD_ROLE_UPDATE: refreshGuild,
         GUILD_ROLE_DELETE: refreshGuild,
-        GUILD_MEMBER_ADD: refreshMember,
-        GUILD_MEMBER_UPDATE: refreshMember,
-        GUILD_MEMBER_REMOVE: refreshMember,
-        GUILD_MEMBERS_CHUNK({ guild_id, members }: Record<string, any>) {
-            if (!targets.size || !Array.isArray(members)) return;
-            const self = UserStore.getCurrentUser()?.id;
-            const ids = new Set<string>(members.map(member => member?.user?.id ?? member?.user_id));
-            refresh({ id: self && ids.has(self) ? guild_id : undefined }, "", ids);
-        },
     };
 }
 

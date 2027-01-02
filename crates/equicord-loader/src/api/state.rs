@@ -822,6 +822,23 @@ fn member_user_id(member: &Value) -> Option<&str> {
         .and_then(Value::as_str)
 }
 
+fn record_self_roles(state: &mut ClientState, guild: &str, roles: &[Value]) {
+    let Some(me) = state.me_id.as_deref() else { return };
+    let Some(raw) = state.guilds.get_mut(guild) else { return };
+    let Ok(mut summary) = serde_json::from_str::<Value>(raw) else {
+        return;
+    };
+    let Some(rows) = summary["members"].as_array_mut() else {
+        return;
+    };
+    if let Some(row) = rows.iter_mut().find(|row| member_user_id(row) == Some(me)) {
+        row["roles"] = Value::Array(roles.to_vec());
+    } else {
+        put_self_member(rows, json!({"user":{"id":me},"roles":roles}));
+    }
+    *raw = compact(&summary);
+}
+
 fn put_self_member(members: &mut Vec<Value>, me: Value) {
     let me_id = member_user_id(&me).map(str::to_owned);
     members.retain(|m| member_user_id(m) != me_id.as_deref());
@@ -1476,12 +1493,22 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         "VOICE_STATE_UPDATE" => record_voice_state(state, &data, None, &data["member"]),
         "PRESENCE_UPDATE" => record_presence(state, &data),
         "GUILD_MEMBER_LIST_UPDATE" => {
+            let guild = data["guild_id"].as_str();
+            let mut current = None;
             for op in array_items(&data["ops"]) {
                 for item in array_items(&op["items"]).chain(op.get("item")) {
                     let member = &item["member"];
-                    record_member(state, data["guild_id"].as_str(), member, None);
+                    record_member(state, guild, member, None);
                     record_presence(state, &member["presence"]);
+                    if member_user_id(member) == state.me_id.as_deref()
+                        && let Some(roles) = member["roles"].as_array()
+                    {
+                        current = Some(roles);
+                    }
                 }
+            }
+            if let (Some(guild), Some(roles)) = (guild, current) {
+                record_self_roles(state, guild, roles);
             }
         }
         "THREAD_LIST_SYNC" => {
@@ -1526,6 +1553,11 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 let Some(user) = member_user_id(member) else { continue };
                 record_member(state, Some(guild), member, Some(user));
                 members_by_id.insert(user, member);
+            }
+            if let Some(member) = state.me_id.as_deref().and_then(|id| members_by_id.get(id))
+                && let Some(roles) = member["roles"].as_array()
+            {
+                record_self_roles(state, guild, roles);
             }
             let mut active = HashSet::new();
             for voice in array_items(&data[voices]) {
