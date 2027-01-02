@@ -1129,6 +1129,61 @@ fn sekai_stickers_switch_poses_and_save_captioned_pngs() {
 }
 
 #[test]
+fn remix_accepts_supported_image_types_without_a_filename_extension() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("RemixRevived");
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"22","channel_id":"11","attachments":[
+            {"id":"33","filename":"photo","content_type":"image/jpeg","url":"https://example.invalid/photo"},
+            {"id":"44","filename":"photo.jpg","content_type":"video/mp4","url":"https://example.invalid/video"}
+        ]}"#,
+    );
+    for (id, expected) in [("44", false), ("33", true)] {
+        let menu = json!({
+            "navId":"message","navIds":["message"],"channelId":"11","messageId":"22",
+            "attachmentId":id,"children":[]
+        });
+        let result = rig.before("equicord:context-menu-patch", &menu.to_string());
+        assert_eq!(
+            matches!(result, Some(Verdict::Replace(rows)) if rows.contains("vc-remix")),
+            expected
+        );
+    }
+    state::reset();
+}
+
+#[test]
+fn remix_finds_the_selected_attachment_without_a_message_id() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("RemixRevived");
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"22","channel_id":"11","attachments":[
+            {"id":"33","filename":"photo.webp","url":"https://example.invalid/photo.webp"}
+        ]}"#,
+    );
+    for (id, expected) in [("44", false), ("33", true)] {
+        let menu = json!({
+            "navId":"attachment-link-context","navIds":["image-context","attachment-context","attachment-link-context"],
+            "channelId":"11","attachmentId":id,"children":[]
+        });
+        let result = rig.before("equicord:context-menu-patch", &menu.to_string());
+        assert_eq!(
+            matches!(result, Some(Verdict::Replace(rows)) if rows.contains("vc-remix")),
+            expected
+        );
+    }
+    state::reset();
+}
+
+#[test]
 fn remix_opens_the_selected_attachment_and_exports_the_rotated_crop() {
     let mut rig = Rig::new();
     let (_, code) = BUILTIN
