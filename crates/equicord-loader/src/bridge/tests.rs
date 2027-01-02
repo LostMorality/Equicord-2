@@ -19493,6 +19493,24 @@ fn message_link_tooltip_filters_links_and_hides_spoilers() {
     );
     assert_eq!(forwarded["children"].as_array().unwrap().len(), 1);
     assert_eq!(forwarded["children"][0]["tooltip"], "snapshot");
+    for (id, message, expected) in [
+        (31, json!({"attachments":[{"filename":"notes.txt"}]}), "notes.txt"),
+        (
+            32,
+            json!({"attachments":[{"filename":"SPOILER_hidden.png"}]}),
+            "[spoiler]",
+        ),
+        (
+            33,
+            json!({"attachments":[{"filename":"hidden.png","spoiler":true}]}),
+            "[spoiler]",
+        ),
+        (34, json!({"sticker_items":[{"name":"Wave"}]}), "Wave"),
+        (35, json!({"embeds":[{"title":"**Hi** ||hidden||"}]}), "Hi [spoiler]"),
+    ] {
+        let node = rig.message_accessory("MessageLinkTooltip", channel, id, json!({"referenced_message":message}));
+        assert_eq!(node["children"][0]["tooltip"], expected);
+    }
     rig.disable("MessageLinkTooltip");
     state::reset();
 }
