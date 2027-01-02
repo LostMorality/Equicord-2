@@ -31098,6 +31098,52 @@ fn chat_badges_name_donors_profile_flags_and_nitro_tiers() {
 }
 
 #[test]
+fn reply_timestamp_appears_when_an_older_page_loads_the_original() {
+    use crate::api::state;
+    use crate::plugin_api::extensions::visible_for_slot;
+    use crate::plugin_api::message_accessories::{DECORATION, resolve_nodes};
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("ReplyTimestamp");
+    let render = |id| resolve_nodes(DECORATION, 23, id, visible_for_slot(DECORATION));
+    for (id, target) in [(91, "90"), (92, "89")] {
+        state::ingest(
+            "MESSAGE_CREATE",
+            &json!({"id":id.to_string(),"channel_id":"23","type":19,"timestamp":"2026-01-01T12:00:00",
+                "message_reference":{"message_id":target}})
+            .to_string(),
+        );
+        render(id);
+        rig.pump();
+        assert!(render(id).is_empty());
+    }
+    rig.after("MESSAGE_DELETE", r#"{"channel_id":"23","id":"89"}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"89","channel_id":"23","timestamp":"2026-01-01T11:00:00"}"#,
+    );
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"90","channel_id":"23","timestamp":"2026-01-01T11:12:13"}"#,
+    );
+    rig.after("equicord:messages-loaded", r#"{"channelId":"24"}"#);
+    render(91);
+    rig.pump();
+    assert!(render(91).is_empty());
+    rig.after("equicord:messages-loaded", r#"{"channelId":"23"}"#);
+    render(91);
+    render(92);
+    rig.pump();
+    assert!(render(92).is_empty());
+    let rows = render(91);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].meta["node"]["text"], "[11:12]");
+    rig.disable("ReplyTimestamp");
+    state::reset();
+}
+
+#[test]
 fn reply_timestamp_uses_the_original_message_and_skips_deleted_targets() {
     use crate::plugin_api::{extensions, message_accessories};
     let mut rig = Rig::new();

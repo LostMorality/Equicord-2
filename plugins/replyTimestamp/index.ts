@@ -3,15 +3,16 @@ import { MessageStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import definePlugin from "@utils/types";
 
-const originals = new Map<string, "loaded" | "deleted">();
+const originals = new Map<string, "missing" | "loaded" | "deleted">();
 
 function deleted(channel: string, ids: string[]) {
     let changed = false;
     for (const id of ids) {
         const key = channel + ":" + id;
-        if (originals.get(key) !== "loaded") continue;
+        const state = originals.get(key);
+        if (!state || state === "deleted") continue;
         originals.set(key, "deleted");
-        changed = true;
+        if (state === "loaded") changed = true;
     }
     if (changed) refreshMessageDecorations();
 }
@@ -31,6 +32,14 @@ definePlugin({
 
     gateway: {
         READY() { originals.clear(); },
+        "equicord:messages-loaded"({ channelId }) {
+            const prefix = channelId + ":";
+            for (const [key, state] of originals) {
+                if (state !== "missing" || !key.startsWith(prefix)) continue;
+                refreshMessageDecorations();
+                break;
+            }
+        },
         MESSAGE_DELETE({ channel_id, id }) { deleted(channel_id, [id]); },
         MESSAGE_DELETE_BULK({ channel_id, ids }) {
             if (Array.isArray(ids)) deleted(channel_id, ids);
@@ -45,16 +54,16 @@ definePlugin({
         const channel = ref?.channel_id ?? message.channel_id;
         const original = message.referenced_message ?? (ref?.message_id && channel
             ? MessageStore.getMessage(channel, ref.message_id) : undefined);
-        if (!original || original.deleted) return null;
-        const target = localDate(original.timestamp);
-        if (!target) return null;
-        const id = ref?.message_id ?? original.id;
+        const target = localDate(original?.timestamp);
+        if (original && (original.deleted || !target)) return null;
+        const id = ref?.message_id ?? original?.id;
         if (channel && id) {
             const key = channel + ":" + id;
             if (originals.get(key) === "deleted") return null;
-            originals.set(key, "loaded");
+            if (original || !originals.has(key)) originals.set(key, original ? "loaded" : "missing");
             if (originals.size > 1000) originals.delete(originals.keys().next().value!);
         }
+        if (!target) return null;
         const base = localDate(message.timestamp);
         const sameDay = base && base.toDateString() === target.toDateString();
         const time = [target.getHours(), target.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
