@@ -33903,6 +33903,26 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
             r#"{"guild_id":"20","members":[{"user":{"id":"7","username":"nobody","global_name":null}}]}"#,
             "0 of 4 drafts",
         ),
+        (
+            "PASSIVE_UPDATE_V2",
+            r#"{"guild_id":"20","updated_members":[{"user":{"id":"7","username":"nobody","global_name":"New Name"}}]}"#,
+            "1 of 4 drafts",
+        ),
+        (
+            "GUILD_MEMBER_LIST_UPDATE",
+            r#"{"guild_id":"20","ops":[{"item":{"member":{"user":{"id":"7","username":"nobody","global_name":null}}}}]}"#,
+            "0 of 4 drafts",
+        ),
+        (
+            "MESSAGE_REACTION_ADD",
+            r#"{"guild_id":"20","user_id":"7","member":{"user":{"id":"7","username":"nobody","global_name":"New Name"}}}"#,
+            "1 of 4 drafts",
+        ),
+        (
+            "THREAD_MEMBERS_UPDATE",
+            r#"{"guild_id":"20","added_members":[{"user_id":"7","member":{"user":{"id":"7","username":"nobody","global_name":null}}}]}"#,
+            "0 of 4 drafts",
+        ),
     ] {
         state::ingest(event, data);
         rig.after(event, data);

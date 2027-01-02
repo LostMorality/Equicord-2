@@ -1,6 +1,7 @@
 import { addChatBarButton } from "@api/ChatButtons";
 import { ChannelStore, DraftStore, GuildStore, UserStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
+import { memberEvents } from "@utils/memberEvents";
 import { openModal } from "@utils/modal";
 import { openChannel } from "@utils/native";
 import definePlugin from "@utils/types";
@@ -199,16 +200,14 @@ definePlugin({
     },
 
     gateway: {
+        ...memberEvents((_, members) => {
+            if (recipientNames.size && members.some(m => recipientChanged(m?.user?.id))) refreshDrafts();
+        }),
         "equicord:draft-change": refreshDrafts,
         READY: refreshDrafts,
         READY_SUPPLEMENTAL: refreshDrafts,
         USER_UPDATE: refreshDrafts,
         MESSAGE_CREATE: refreshRecipient,
-        GUILD_MEMBER_ADD: refreshRecipient,
-        GUILD_MEMBER_UPDATE: refreshRecipient,
-        GUILD_MEMBERS_CHUNK({ members }) {
-            if (recipientNames.size && Array.isArray(members) && members.some(m => recipientChanged(m?.user?.id))) refreshDrafts();
-        },
         VOICE_STATE_UPDATE: refreshRecipient,
         RELATIONSHIP_ADD: refreshRecipient,
         RELATIONSHIP_UPDATE: refreshRecipient,
