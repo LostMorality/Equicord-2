@@ -193,6 +193,7 @@ definePlugin({
         CHANNEL_CREATE: refreshDrafts,
         CHANNEL_UPDATE: refreshDrafts,
         CHANNEL_DELETE: refreshDrafts,
+        THREAD_LIST_SYNC: refreshDrafts,
         THREAD_CREATE: refreshDrafts,
         THREAD_UPDATE: refreshDrafts,
         THREAD_DELETE: refreshDrafts,

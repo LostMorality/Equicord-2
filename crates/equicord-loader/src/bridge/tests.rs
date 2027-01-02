@@ -30500,6 +30500,13 @@ fn draft_navigator_refreshes_channel_names_and_closes_on_account_switch() {
     rig.pump();
     assert!(rig.storage(plugin)["body"].to_string().contains("Channel unavailable"));
     assert!(rig.storage(plugin)["jump"].is_null());
+    rig.after("test:switch", r#"{"id":"1","name":"recovered"}"#);
+    rig.after(
+        "THREAD_LIST_SYNC",
+        r#"{"guild_id":"20","threads":[{"id":"42","name":"recovered","type":11}]}"#,
+    );
+    rig.pump();
+    assert!(rig.storage(plugin)["body"].to_string().contains("#recovered"));
     rig.after("test:switch", r#"{"id":"2","name":"other"}"#);
     rig.after("test:jump", "{}");
     rig.pump();
