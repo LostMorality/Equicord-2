@@ -30356,6 +30356,7 @@ fn export_messages_reads_all_contact_groups_when_enabled_after_ready() {
         .unwrap();
     assert_eq!(button.meta["location"], "friendstoolbar");
     assert_eq!(button.meta["label"], "Export");
+    crate::api::state::ingest("RELATIONSHIP_UPDATE", r#"{"id":"2","nickname":"Pal"}"#);
     rig.click("header_bar", plugin, "export-contacts", json!({}));
     assert_eq!(
         rig.storage(plugin)["contacts"],

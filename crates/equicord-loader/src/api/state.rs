@@ -533,10 +533,20 @@ fn record_user(state: &mut ClientState, user: &Value) {
     state.users.insert(id.to_owned(), encoded);
 }
 
-fn record_relationship(state: &mut ClientState, relationship: &Value) {
+fn record_relationship(state: &mut ClientState, relationship: &Value, partial: bool) {
     let Some(id) = relationship["id"].as_str() else { return };
     if let Some(user) = relationship.get("user") {
         record_user(state, user);
+    }
+    if partial
+        && let Some((kind, raw)) = state.relationships.get_mut(id)
+        && let Ok(Value::Object(mut cached)) = serde_json::from_str(raw)
+        && let Some(fields) = relationship.as_object()
+    {
+        cached.extend(fields.clone());
+        *kind = cached.get("type").and_then(Value::as_u64);
+        *raw = compact(&Value::Object(cached));
+        return;
     }
     let kind = relationship["type"].as_u64();
     state.relationships.insert(id.to_owned(), (kind, compact(relationship)));
@@ -1116,7 +1126,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 record_user(state, user);
             }
             for relationship in array_items(&data["relationships"]) {
-                record_relationship(state, relationship);
+                record_relationship(state, relationship, false);
             }
             for channel in array_items(&data["private_channels"]) {
                 record_channel(state, channel, None);
@@ -1397,7 +1407,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 *raw = compact(&guild);
             }
         }
-        "RELATIONSHIP_ADD" | "RELATIONSHIP_UPDATE" => record_relationship(state, &data),
+        "RELATIONSHIP_ADD" | "RELATIONSHIP_UPDATE" => record_relationship(state, &data, event == "RELATIONSHIP_UPDATE"),
         "RELATIONSHIP_REMOVE" => {
             if let Some(id) = data.get("id").and_then(Value::as_str) {
                 state.relationships.remove(id);
@@ -3388,6 +3398,28 @@ mod tests {
         assert_eq!(client.unread_messages(vec![]).get("11").unwrap().len(), 1);
         client.read_states.ack(&json!({"channel_id":"11","message_id":"12"}));
         assert!(client.unread_messages(cached).is_empty());
+    }
+
+    #[test]
+    fn partial_relationship_updates_keep_the_type_and_clear_explicit_nulls() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest(
+            "RELATIONSHIP_ADD",
+            r#"{"id":"1","type":2,"nickname":"Old","since":"2026-01-01"}"#,
+        );
+        ingest("RELATIONSHIP_UPDATE", r#"{"id":"1","nickname":null}"#);
+        assert!(is_blocked("1"));
+        let relationship: Value = serde_json::from_str(&query_json("relationship", "1", "")).unwrap();
+        assert_eq!(
+            relationship,
+            json!({"id":"1","type":2,"nickname":null,"since":"2026-01-01"})
+        );
+        ingest("RELATIONSHIP_ADD", r#"{"id":"1","type":1}"#);
+        assert!(!is_blocked("1"));
+        let relationship: Value = serde_json::from_str(&query_json("relationship", "1", "")).unwrap();
+        assert_eq!(relationship, json!({"id":"1","type":1}));
+        reset();
     }
 
     #[test]
