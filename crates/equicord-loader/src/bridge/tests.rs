@@ -15603,7 +15603,13 @@ fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
             "embeds":[
                 {"type":"rich","title":"News","description":"**Update** ||secret||",
                     "author":{"name":"nobody"},"footer":{"text":"Page 1"},
-                    "fields":[{"name":"Status","value":"**Done** ||secret||"}]},
+                    "fields":[
+                        {"name":"A","value":"**First**","inline":true},
+                        {"name":"B","value":"Second","inline":true},
+                        {"name":"C","value":"Third","inline":true},
+                        {"name":"D","value":"Fourth","inline":true},
+                        {"name":"Status","value":"**Done** ||secret||"}
+                    ]},
                 {"type":"rich","title":"secret","spoiler":true},
                 {"type":"image","spoiler":true,"image":{"url":"https://media.discordapp.net/secret.png"}}
             ]
@@ -15625,10 +15631,15 @@ fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
     assert_eq!(embed[2]["children"][0]["text"], "Update");
     assert_eq!(embed[2]["children"][0]["weight"], 600);
     assert_eq!(embed[2]["children"][1]["text"], " [spoiler]");
-    assert_eq!(embed[3]["text"], "Status");
-    assert_eq!(embed[4]["children"][0]["text"], "Done");
-    assert_eq!(embed[4]["children"][0]["weight"], 600);
-    assert_eq!(embed[5]["text"], "Page 1");
+    assert_eq!(embed[3]["type"], "row");
+    assert_eq!(embed[3]["children"].as_array().unwrap().len(), 3);
+    assert_eq!(embed[3]["children"][0]["children"][1]["text"], "First");
+    assert_eq!(embed[3]["children"][0]["children"][1]["weight"], 600);
+    assert_eq!(embed[4]["children"][0]["children"][0]["text"], "D");
+    assert_eq!(embed[5]["text"], "Status");
+    assert_eq!(embed[6]["children"][0]["text"], "Done");
+    assert_eq!(embed[6]["children"][0]["weight"], 600);
+    assert_eq!(embed[7]["text"], "Page 1");
     settings_model::put(key, json!("always"));
     rig.engine.handle(Task::Setting(key.to_owned()));
     let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);

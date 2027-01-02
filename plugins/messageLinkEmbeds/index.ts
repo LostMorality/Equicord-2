@@ -33,7 +33,7 @@ interface CachedLinkedMsg {
         author: string;
         title: string;
         description: string;
-        fields: { name: string; value: string }[];
+        fields: { name: string; value: string; inline: boolean }[];
         footer: string;
     }[];
     requiresRich: boolean;
@@ -124,7 +124,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
                 for (const field of embed.fields.slice(0, 25)) {
                     const name = previewText(field?.name);
                     const value = previewText(field?.value);
-                    if (name && value) fields.push({ name, value });
+                    if (name && value) fields.push({ name, value, inline: field.inline === true });
                 }
             }
             if (author || title || description || fields.length || footer) embedText.push({ author, title, description, fields, footer });
@@ -295,9 +295,18 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
                 if (author) body.push({ type: "text", text: author, weight: 600, size: 12 });
                 if (title) body.push({ type: "text", text: title, weight: 600, size });
                 if (description) body.push(messageMarkdown(description, guildId, entry.mentions, size));
-                for (const { name, value } of fields) {
-                    body.push({ type: "text", text: name, weight: 600, size });
-                    body.push(messageMarkdown(value, guildId, entry.mentions, size));
+                let row: Equicord.UiNode[] = [];
+                for (const { name, value, inline } of fields) {
+                    const label: Equicord.UiNode = { type: "text", text: name, weight: 600, size };
+                    const content = messageMarkdown(value, guildId, entry.mentions, size);
+                    if (!inline) {
+                        body.push(label, content);
+                        row = [];
+                        continue;
+                    }
+                    if (!row.length) body.push({ type: "row", gap: 12, wrap: true, align: "start", children: row });
+                    row.push({ type: "stack", gap: 4, flexGrow: 1, children: [label, content] });
+                    if (row.length === 3) row = [];
                 }
                 if (footer) body.push({ type: "text", text: footer, size: 12, color: "muted" });
                 children.push({ type: "card", gap: 4, children: body });
