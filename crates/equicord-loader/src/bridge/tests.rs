@@ -18165,6 +18165,11 @@ fn show_roles_in_chat_uses_current_membership_for_badges_and_menus() {
             r#"{"id":"44","channel_id":"23","guild_id":"222","mentions":[{"id":"1","member":{"roles":["10"]}}]}"#,
             "Reader",
         ),
+        (
+            "GUILD_CREATE",
+            r#"{"id":"222","voice_states":[{"channel_id":"24","user_id":"1","member":{"roles":["20"]}}]}"#,
+            "Writer",
+        ),
     ] {
         state::ingest(event, data);
         rig.after(event, data);
@@ -29973,6 +29978,12 @@ fn more_user_tags_combines_bot_and_role_badges_and_clears_the_header_rule() {
         let guild = json!({"id":"55","roles":[{"id":"55","permissions":"0"},{"id":"77","permissions":permissions}]});
         state::ingest("GUILD_UPDATE", &guild.to_string());
         rig.after("GUILD_UPDATE", &guild.to_string());
+        assert_eq!(badges(&mut rig), [json!("BOT"), json!(label)]);
+    }
+    for (owner, label) in [("200", "Owner"), ("1", "Helper")] {
+        let guild = json!({"id":"55","properties":{"owner_id":owner}}).to_string();
+        state::ingest("GUILD_UPDATE", &guild);
+        rig.after("GUILD_UPDATE", &guild);
         assert_eq!(badges(&mut rig), [json!("BOT"), json!(label)]);
     }
     settings_model::set(hide, true);

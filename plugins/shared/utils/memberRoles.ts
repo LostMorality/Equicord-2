@@ -57,12 +57,13 @@ export function memberRoleEvents(
         updateMessageMembers(guild_id, author?.id, member, mentions, refresh);
     }
 
-    function clearGuild({ id }: { id: string }) {
+    function resetGuild({ id, members, voice_states }: Record<string, any>, event: string) {
         const count = memberRoles.size;
         for (const key of memberRoles.keys()) {
             if (key.startsWith(id + ":")) memberRoles.delete(key);
         }
-        if (memberRoles.size !== count) refresh();
+        if (event === "GUILD_CREATE") updateMembers(id, members, voice_states);
+        if (event === "GUILD_CREATE" || memberRoles.size !== count) refresh();
     }
 
     return {
@@ -91,11 +92,11 @@ export function memberRoleEvents(
         THREAD_MEMBERS_UPDATE({ guild_id, added_members }) {
             if (updateMembers(guild_id, undefined, added_members)) refresh();
         },
-        GUILD_CREATE: clearGuild,
+        GUILD_CREATE: resetGuild,
         GUILD_UPDATE({ roles, partial_updates }) {
             if (Array.isArray(roles) || Array.isArray(partial_updates?.roles)) refreshRoles();
         },
-        GUILD_DELETE: clearGuild,
+        GUILD_DELETE: resetGuild,
         GUILD_MEMBER_ADD: memberChanged,
         GUILD_MEMBER_UPDATE: memberChanged,
         GUILD_MEMBER_REMOVE: memberChanged,
