@@ -251,6 +251,15 @@ definePlugin({
     },
 
     gateway: {
+        READY() {
+            cachedMessages.clear();
+        },
+        MESSAGE_DELETE({ id }) {
+            cachedMessages.delete(id);
+        },
+        MESSAGE_DELETE_BULK({ ids }) {
+            if (Array.isArray(ids)) for (const id of ids) cachedMessages.delete(id);
+        },
         MESSAGE_CREATE(msg: Record<string, any>) {
             cacheMessage(msg);
         },

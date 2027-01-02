@@ -16003,6 +16003,29 @@ fn rest_and_command_batch3_stop_auto_unread_status_presets_read_all_unsuppress_p
         fwd_content.contains("*Forwarded from <#9001>*") && fwd_content.contains("> nsfw hello"),
         "{fwd_content}"
     );
+    for (event, data) in [
+        ("MESSAGE_DELETE", json!({"channel_id":"9001","id":"orig1"})),
+        ("MESSAGE_DELETE_BULK", json!({"channel_id":"9001","ids":["orig1"]})),
+        ("READY", json!({})),
+    ] {
+        rig.after(
+            "MESSAGE_CREATE",
+            r#"{"id":"orig1","channel_id":"9001","content":"old"}"#,
+        );
+        let Some(Verdict::Replace(out)) = rig.before("equicord:rest-before", &fwd) else {
+            panic!("expected a cached forward before {event}");
+        };
+        assert!(out.contains("> old"), "{out}");
+        rig.after(event, &data.to_string());
+        let Some(Verdict::Replace(out)) = rig.before("equicord:rest-before", &fwd) else {
+            panic!("expected the request after {event}");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&out).unwrap(),
+            serde_json::from_str::<Value>(&fwd).unwrap(),
+            "{event}"
+        );
+    }
     crate::api::state::ingest(
         "GUILD_CREATE",
         r#"{"id":"101","name":"Source","icon":"a_test","description":"Source server","member_count":17}"#,
