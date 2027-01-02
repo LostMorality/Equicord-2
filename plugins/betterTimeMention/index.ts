@@ -216,9 +216,11 @@ function nativeButton(channelId: string | null, draft?: string) {
             if (!mention) return;
 
             const { unix, today, text, hasSeconds } = mention;
+            const short = hasSeconds ? ["S", "Short date and time with seconds"] : ["s", "Short date and time"];
+            const timeOnly = ["t", "Time"];
             const formats = [
-                hasSeconds ? ["S", "Short date and time with seconds"] : ["s", "Short date and time"],
-                ["t", "Time"], ["T", "Time with seconds"], ["d", "Short date"], ["D", "Long date"],
+                ...(today === undefined ? [short, timeOnly] : [timeOnly, short]),
+                ["T", "Time with seconds"], ["d", "Short date"], ["D", "Long date"],
                 ["f", "Date and time"], ["F", "Day, date and time"], ["R", "Relative time"],
             ];
             const times = today !== undefined && today !== unix ? [unix, today] : [unix];

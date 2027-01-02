@@ -15078,19 +15078,22 @@ fn better_time_mention_offers_formats_for_the_last_expression() {
     plugins::natives::register("replaceLastInDraft", |_| Ok(Value::Null));
     rig.builtin("BetterTimeMention");
     rig.pump();
-    rig.click(
-        "chat_button",
-        "BetterTimeMention",
-        "time-format",
-        json!({ "channelId": CHANNEL }),
-    );
-    rig.pump();
-    let body = crate::components::plugin_modal::OPENED
-        .lock()
-        .unwrap()
-        .last()
-        .cloned()
-        .unwrap();
+    let open_picker = |rig: &mut Rig| {
+        rig.click(
+            "chat_button",
+            "BetterTimeMention",
+            "time-format",
+            json!({"channelId":CHANNEL}),
+        );
+        rig.pump();
+        crate::components::plugin_modal::OPENED
+            .lock()
+            .unwrap()
+            .last()
+            .cloned()
+            .unwrap()
+    };
+    let body = open_picker(&mut rig);
     assert_valid_ui_node(&body, "time picker");
     let rows = body["children"].as_array().unwrap();
     assert_eq!(rows.len(), 9);
@@ -15100,19 +15103,13 @@ fn better_time_mention_offers_formats_for_the_last_expression() {
         assert!(row["action"].as_str().unwrap().ends_with(&format!(":{style}>")));
     }
     plugins::natives::register("getDraft", |_| Ok(json!("@time 2m 5s")));
-    rig.click(
-        "chat_button",
-        "BetterTimeMention",
-        "time-format",
-        json!({"channelId":CHANNEL}),
-    );
-    let body = crate::components::plugin_modal::OPENED
-        .lock()
-        .unwrap()
-        .last()
-        .cloned()
-        .unwrap();
+    let body = open_picker(&mut rig);
     assert!(body["children"][1]["action"].as_str().unwrap().ends_with(":S>"));
+    plugins::natives::register("getDraft", |_| Ok(json!("@time UTC 02:45")));
+    let body = open_picker(&mut rig);
+    let rows = body["children"].as_array().unwrap();
+    assert!(rows[1]["action"].as_str().unwrap().ends_with(":t>"));
+    assert!(rows[2]["action"].as_str().unwrap().ends_with(":s>"));
     let malformed = "@time UTC 2:5 and @time 03000 GMT and @time 12:15 GMT+25";
     assert_eq!(rig.send(malformed), malformed);
     let zoned = rig.send("Meet @time 0300 GMT+2, then @time UTC 02:45.");
