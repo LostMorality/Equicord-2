@@ -41481,7 +41481,20 @@ fn composer_edits_pass_a_string_to_their_natives() {
 
 #[test]
 fn server_search_filters_guilds_and_direct_messages_before_navigating() {
+    use crate::api::state;
+
     let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"guilds":[
+            {"id":"1","name":"Test Guild","owner_id":"848339671629299742","channels":[
+                {"id":"2","type":0,"name":"chat","position":2},
+                {"id":"3","type":2,"name":"chat","position":0},
+                {"id":"6","type":5,"name":"news","position":1}
+            ]}
+        ],"private_channels":[{"id":"4","type":1,"recipients":[{"id":"1","username":"nobody"}]}]}"#,
+    );
     let plugin = "ServerSearch";
     let (_, code) = BUILTIN
         .iter()
@@ -41490,16 +41503,12 @@ fn server_search_filters_guilds_and_direct_messages_before_navigating() {
     settings_model::set("plugins.ServerSearch.enabled", true);
     rig.load(plugin,&["((equicord)=>{\n",code,r#"
         })({...equicord,
-            stores:{...equicord.stores,guilds:()=>[{id:"1",name:"Test Guild"}],
-                me:()=>({id:"8"}),guild:()=>({id:"1",owner_id:"8"}),
-                channel:id=>id==="4"?{id,type:1}:null,
-                channels:()=>[{id:"2",type:0,guild_id:"1",name:"chat"},{id:"3",type:2,guild_id:"1",name:"chat"},
-                    {id:"4",type:1,recipients:[{id:"5",username:"Alice"}]}]},
             native:{...equicord.native,openChannel:(id,guild)=>{equicord.storage.set("opened",[id,guild]);return true;}},
             ui:{...equicord.ui,modals:{...equicord.ui.modals,open(opts) {
                 Promise.resolve().then(()=>{
+                    opts.onAction("search","Test Guild");
                     opts.onAction("search","GUILD cha");
-                    opts.onAction("search","@alice");
+                    opts.onAction("search","@nobody");
                     opts.onAction("open:4");
                 });
                 return {native:true,update({body}) {
@@ -41512,12 +41521,17 @@ fn server_search_filters_guilds_and_direct_messages_before_navigating() {
     rig.pump();
     let data = rig.storage(plugin);
     assert_eq!(data["GUILD cha"], json!(["open:2"]));
-    assert_eq!(data["@alice"], json!(["open:4"]));
+    assert_eq!(data["@nobody"], json!(["open:4"]));
     assert_eq!(data["opened"], json!(["4", null]));
+    assert_eq!(data["Test Guild"], json!(["open:6"]));
+    state::ingest("CHANNEL_UPDATE", r#"{"id":"2","position":0}"#);
+    state::ingest("CHANNEL_UPDATE", r#"{"id":"6","name":"updates"}"#);
     rig.click("server_list", plugin, "server-search", json!({}));
     rig.pump();
+    assert_eq!(rig.storage(plugin)["Test Guild"], json!(["open:2"]));
     assert_eq!(rig.storage(plugin)["closed"], 2);
     rig.disable(plugin);
+    state::reset();
     assert!(
         !crate::plugin_api::extensions::visible_for_slot("server_list")
             .iter()

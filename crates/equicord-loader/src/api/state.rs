@@ -577,6 +577,11 @@ fn cache_channel(state: &mut ClientState, id: &str, ch: &Value, resolved_guild: 
         .channels
         .get(id)
         .and_then(|(_, raw)| serde_json::from_str::<Value>(raw).ok());
+    if let Some(position) = ch.get("position").or_else(|| existing_ch.as_ref()?.get("position"))
+        && position.is_i64()
+    {
+        entry["position"] = position.clone();
+    }
     if let Some(icon) = ch.get("icon").or_else(|| existing_ch.as_ref()?.get("icon"))
         && icon.is_string()
     {
