@@ -7312,6 +7312,33 @@ fn toast_context_menu_acknowledges_only_the_clicked_unread_message() {
 }
 
 #[test]
+fn toast_notifications_stop_treating_a_blocked_user_as_a_friend() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    let mut rig = Rig::new();
+    let ready = json!({
+        "user":{"id":"848339671629299742"},
+        "relationships":[{"id":"1","type":1}],
+        "guilds":[{"id":"10","channels":[{"id":"11","type":0}]}],
+        "user_guild_settings":[{"guild_id":"10","message_notifications":2}]
+    });
+    state::ingest("READY", &ready.to_string());
+    rig.builtin("ToastNotifications");
+    CARDS.store(true, Ordering::Relaxed);
+    let message = r#"{"channel_id":"11","author":{"id":"1","username":"nobody"},"content":"hello"}"#;
+    rig.after("MESSAGE_CREATE", message);
+    let blocked = r#"{"id":"1","type":2}"#;
+    state::ingest("RELATIONSHIP_UPDATE", blocked);
+    rig.after("RELATIONSHIP_UPDATE", blocked);
+    rig.after("MESSAGE_CREATE", message);
+    CARDS.store(false, Ordering::Relaxed);
+    state::reset();
+    assert_eq!(card::drain().len(), 1);
+}
+
+#[test]
 fn toast_notifications_read_both_guild_settings_formats() {
     use crate::plugin_api::notifications::{CARDS, card};
     use std::sync::atomic::Ordering;

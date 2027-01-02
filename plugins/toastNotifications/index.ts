@@ -154,7 +154,6 @@ interface GuildNotifSettings {
 let selfId: string | null = null;
 let selfStatus = "online";
 let streamerModeEnabled = false;
-const friends = new Set<string>();
 const guildSettings = new Map<string, GuildNotifSettings>();
 
 function recordGuildSettings(entry: Record<string, any>): void {
@@ -178,14 +177,9 @@ function recordGuildSettings(entry: Record<string, any>): void {
     guildSettings.set(id, guild);
 }
 
-function isFriend(userId: string): boolean {
-    if (friends.has(userId)) return true;
-    return RelationshipStore.getRelationship(userId)?.type === 1;
-}
-
 function shouldNotifyForGuildMessage(msg: Record<string, any>, ch: ChannelInfo, currentSelfId: string): boolean {
     if (notifyFor.includes(ch.id)) return true;
-    if (settings.store.friendServerNotifications && isFriend(msg.author?.id)) return true;
+    if (settings.store.friendServerNotifications && RelationshipStore.getRelationship(msg.author.id)?.type === 1) return true;
 
     const gs = guildSettings.get(ch.guild_id);
     if (!gs) return false;
@@ -215,10 +209,6 @@ definePlugin({
         if (typeof me?.id === "string") selfId = me.id;
         const st = PresenceStore.getStatus();
         if (typeof st?.status === "string" && st.status) selfStatus = st.status;
-        for (const f of RelationshipStore.getFriends()) {
-            const id = f?.id ?? f?.user?.id;
-            if (typeof id === "string") friends.add(id);
-        }
         GuildStore.getGuildSettings().forEach(recordGuildSettings);
     },
 
@@ -228,7 +218,6 @@ definePlugin({
         selfId = null;
         selfStatus = "online";
         streamerModeEnabled = false;
-        friends.clear();
         guildSettings.clear();
     },
 
@@ -237,13 +226,6 @@ definePlugin({
             if (typeof data?.user?.id === "string") selfId = data.user.id;
             if (Array.isArray(data?.sessions) && typeof data.sessions[0]?.status === "string") {
                 selfStatus = data.sessions[0].status;
-            }
-            friends.clear();
-            if (Array.isArray(data?.relationships)) {
-                for (const rel of data.relationships) {
-                    const id = rel?.id ?? rel?.user?.id;
-                    if (typeof id === "string" && rel.type === 1) friends.add(id);
-                }
             }
             guildSettings.clear();
             const guilds = data?.user_guild_settings;
@@ -257,16 +239,6 @@ definePlugin({
         },
         PRESENCE_UPDATE(data: { user?: { id?: string }; status?: string }) {
             if (selfId && data?.user?.id === selfId && typeof data.status === "string") selfStatus = data.status;
-        },
-        RELATIONSHIP_ADD(rel: { id?: string; type?: number; user?: { id?: string } }) {
-            const id = rel?.id ?? rel?.user?.id;
-            if (typeof id !== "string") return;
-            if (rel.type === 1) friends.add(id);
-            else friends.delete(id);
-        },
-        RELATIONSHIP_REMOVE(rel: { id?: string; user?: { id?: string } }) {
-            const id = rel?.id ?? rel?.user?.id;
-            if (typeof id === "string") friends.delete(id);
         },
         GUILD_DELETE(g: { id?: string; unavailable?: boolean }) {
             if (g?.id && !g.unavailable) guildSettings.delete(g.id);
