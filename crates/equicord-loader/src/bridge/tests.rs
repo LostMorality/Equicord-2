@@ -32727,6 +32727,27 @@ fn edit_users_updates_merged_members_and_incremental_sidebar_rows() {
         assert_eq!(row["member"]["user"]["global_name"], "Alias");
         assert_eq!(row["member"]["nick"], "Alias");
     }
+    let nested = json!({"user_id":"848339671629299742","member":{"nick":"old","avatar":"server"}});
+    for (event, members, states) in [
+        ("PASSIVE_UPDATE_V1", "members", "voice_states"),
+        ("PASSIVE_UPDATE_V2", "updated_members", "updated_voice_states"),
+        ("GUILD_CREATE", "members", "voice_states"),
+    ] {
+        let data = json!({members:[member["member"]], states:[nested, {"user_id":"1"}]});
+        let Some(Verdict::Replace(out)) = rig.before(event, &data.to_string()) else {
+            panic!("{event}")
+        };
+        let rows = serde_json::from_str::<Value>(&out).unwrap();
+        assert_eq!(rows[members][0]["nick"], "Alias");
+        assert_eq!(rows[states][0]["member"], json!({"nick":"Alias","avatar":null}));
+        assert_eq!(rows[states][1], data[states][1]);
+    }
+    let data = json!({"added_members":[nested]});
+    let Some(Verdict::Replace(out)) = rig.before("THREAD_MEMBERS_UPDATE", &data.to_string()) else {
+        panic!("thread join")
+    };
+    let rows = serde_json::from_str::<Value>(&out).unwrap();
+    assert_eq!(rows["added_members"][0]["member"]["nick"], "Alias");
     rig.disable("EditUsers");
     settings_model::remove(key);
 }

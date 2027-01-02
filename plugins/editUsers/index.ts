@@ -344,16 +344,22 @@ function applyToMember(userId: string | undefined, member: Record<string, any> |
     return changed;
 }
 
-function applyToMemberList(members: unknown): boolean {
+function applyToMemberList(members: unknown, nested = false): boolean {
     if (!Array.isArray(members)) return false;
     let changed = false;
     for (const entry of members) {
+        if (nested && !entry?.member) continue;
         const m = entry?.member ?? entry;
         if (!m || typeof m !== "object") continue;
         if (applyToUserObject(m.user)) changed = true;
-        if (applyToMember(m.user?.id ?? m.user_id, m)) changed = true;
+        if (applyToMember(m.user?.id ?? m.user_id ?? entry.user_id, m)) changed = true;
     }
     return changed;
+}
+
+function applyGuildMembers(data: Record<string, any>) {
+    const changed = applyToMemberList(data?.members ?? data?.updated_members);
+    if (applyToMemberList(data?.voice_states ?? data?.updated_voice_states, true) || changed) return data;
 }
 
 function applySnapshot(data: Record<string, any>) {
@@ -366,7 +372,7 @@ function applySnapshot(data: Record<string, any>) {
     }
     if (Array.isArray(data.guilds)) {
         for (const guild of data.guilds) {
-            if (applyToMemberList(guild?.members)) changed = true;
+            if (applyGuildMembers(guild)) changed = true;
         }
     }
     if (Array.isArray(data.merged_members)) {
@@ -955,8 +961,11 @@ definePlugin({
             }
             if (changed) return data;
         },
-        GUILD_CREATE(data: Record<string, any>) {
-            if (applyToMemberList(data?.members)) return data;
+        GUILD_CREATE: applyGuildMembers,
+        PASSIVE_UPDATE_V1: applyGuildMembers,
+        PASSIVE_UPDATE_V2: applyGuildMembers,
+        THREAD_MEMBERS_UPDATE(data: Record<string, any>) {
+            if (applyToMemberList(data?.added_members, true)) return data;
         },
         GUILD_MEMBERS_CHUNK(data: Record<string, any>) {
             if (applyToMemberList(data?.members)) return data;
