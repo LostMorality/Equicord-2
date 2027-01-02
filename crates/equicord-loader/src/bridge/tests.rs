@@ -14849,6 +14849,50 @@ fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
 }
 
 #[test]
+fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    let plugin = "MessageLinkEmbeds";
+    let key = "plugins.MessageLinkEmbeds.automodEmbeds";
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":1}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        &json!({
+            "channel_id":"100000000000000010", "id":"100000000000000101",
+            "author":{"id":"1","username":"nobody"}, "content":"",
+            "embeds":[
+                {"type":"rich","title":"News","description":"**Update** ||secret||"},
+                {"type":"rich","title":"secret","spoiler":true},
+                {"type":"image","spoiler":true,"image":{"url":"https://media.discordapp.net/secret.png"}}
+            ]
+        })
+        .to_string(),
+    );
+    settings_model::put(key, json!("prefer"));
+    rig.builtin(plugin);
+    let source = json!({
+        "author":{"id":"848339671629299742"},
+        "content":"https://discord.com/channels/@me/100000000000000010/100000000000000101"
+    });
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000100, source.clone());
+    assert_valid_ui_node(&view, plugin);
+    assert!(!view.to_string().contains("secret"));
+    let embed = &view["children"][0]["children"][1]["children"];
+    assert_eq!(embed[0]["text"], "News");
+    assert_eq!(embed[1]["children"][0]["text"], "Update");
+    assert_eq!(embed[1]["children"][0]["weight"], 600);
+    assert_eq!(embed[1]["children"][1]["text"], " [spoiler]");
+    settings_model::put(key, json!("always"));
+    rig.engine.handle(Task::Setting(key.to_owned()));
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);
+    settings_model::remove(key);
+    assert!(!view.to_string().contains("News"));
+    assert!(!view.to_string().contains("secret"));
+    assert_eq!(view["children"][0]["children"][1]["text"], "[no content, 3 embeds]");
+}
+
+#[test]
 fn linked_previews_format_the_linked_messages_mentions_code_and_timestamps() {
     use crate::api::state;
     let mut rig = Rig::new();

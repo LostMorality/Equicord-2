@@ -25,6 +25,7 @@ interface CachedLinkedMsg {
     authorId?: string;
     attachmentsCount: number;
     embedsCount: number;
+    embedText: { title: string; description: string }[];
     requiresRich: boolean;
 }
 
@@ -60,6 +61,10 @@ function noContent(attachments: number, embeds: number): string {
     return `[no content, ${attachments} attachment${attachments !== 1 ? "s" : ""} and ${embeds} embed${embeds !== 1 ? "s" : ""}]`;
 }
 
+function previewText(value: unknown) {
+    return typeof value === "string" ? value.replace(/\|\|[\s\S]*?(?:\|\||$)/g, "[spoiler]") : "";
+}
+
 function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fallbackChannelId: string): CachedLinkedMsg {
     const author = msg.author ?? {};
     const attachments: Record<string, any>[] = Array.isArray(msg.attachments) ? msg.attachments : [];
@@ -70,10 +75,15 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
         if (!a || a.spoiler || a.filename?.startsWith?.("SPOILER_")) return false;
         return a.content_type ? a.content_type.startsWith?.("image/") : /\.(png|jpe?g|gif|webp)$/i.test(a.filename ?? "");
     });
+    const embedText: CachedLinkedMsg["embedText"] = [];
     for (const embed of embeds) {
+        if (!embed || embed.spoiler) continue;
+        const title = previewText(embed.title);
+        const description = previewText(embed.description);
+        if ((title || description) && embedText.length < 10) embedText.push({ title, description });
         if (embed?.type === "image" || (embed?.type === "gifv" && !TENOR_RE.test(embed.url ?? ""))) {
             const image = embed.image ?? embed.thumbnail;
-            if (image) media.push(image);
+            if (image && !image.spoiler) media.push(image);
         }
     }
     const images = new Map<string, { width: number; height: number }>();
@@ -95,7 +105,8 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
         authorAvatar: author.id && author.avatar
             ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.${String(author.avatar).startsWith("a_") ? "gif" : "png"}`
             : undefined,
-        content: typeof msg.content === "string" ? msg.content.replace(/\|\|[\s\S]*?(?:\|\||$)/g, "[spoiler]") : "",
+        content: previewText(msg.content),
+        embedText,
         mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
         timestamp: typeof msg.timestamp === "string" ? msg.timestamp : undefined,
         images,
@@ -205,7 +216,8 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         author.push({ type: "text", text: entry.authorName, weight: 600, size: 14 });
         const sent = new Date(entry.timestamp ?? NaN);
         if (!Number.isNaN(sent.getTime())) author.push({ type: "text", text: sent.toLocaleString(), color: "muted", size: 12 });
-        const text = entry.content || (!entry.requiresRich && entry.images.size && entry.attachmentsCount <= entry.images.size
+        const imageOnly = !entry.requiresRich && entry.images.size && entry.attachmentsCount <= entry.images.size;
+        const text = entry.content || (imageOnly || (!compact && entry.embedText.length)
             ? "" : noContent(entry.attachmentsCount, entry.embedsCount));
         const size = compact ? 13 : 14;
         const guildId = entry.guildId === "@me" ? undefined : entry.guildId;
@@ -213,6 +225,14 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
             { type: "row", gap: 6, children: author },
         ];
         if (text) children.push(messageMarkdown(text, guildId, entry.mentions, size));
+        if (!compact) {
+            for (const { title, description } of entry.embedText) {
+                const body: Equicord.UiNode[] = [];
+                if (title) body.push({ type: "text", text: title, weight: 600, size });
+                if (description) body.push(messageMarkdown(description, guildId, entry.mentions, size));
+                children.push({ type: "card", gap: 4, children: body });
+            }
+        }
         for (const [src, { width, height }] of entry.images) {
             const image: Equicord.UiNode = { type: "image", src, width: compact ? 180 : 300, animated: /\.gif(?:[?#]|$)/i.test(src) };
             if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0) {
