@@ -272,7 +272,10 @@ const imageMenu: NavContextMenuPatchCallback = (children, context) => {
     const files = message?.attachments ?? [];
     if (files.length || attachmentId) {
         children.push(...imageActions(files, attachmentId,
-            file => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file.filename), "vc-zoom", "Zoom Image", zoom));
+            file => file.content_type
+                ? /^image\/(png|jpe?g|gif|webp|bmp|avif)(?:;|$)/i.test(file.content_type)
+                : /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file.filename),
+            "vc-zoom", "Zoom Image", zoom));
         return;
     }
     const embed = message?.embeds?.length === 1 ? message.embeds[0] : undefined;

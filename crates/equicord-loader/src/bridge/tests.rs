@@ -1681,7 +1681,11 @@ fn image_zoom_pans_across_the_selected_attachment_and_masks_the_lens() {
             })({
                 ...equicord,
                 stores: { ...equicord.stores, message: () => ({
-                    attachments: ["a", "b"].map(id => ({id, filename: "test.png", url:"https://example.invalid/" + id}))
+                    attachments: [
+                        {id: "a", filename: "test.png", url: "https://example.invalid/a"},
+                        {id: "b", filename: "photo", content_type: "image/png; charset=binary", url: "https://example.invalid/b"},
+                        {id: "c", filename: "clip.png", content_type: "video/mp4", url: "https://example.invalid/c"}
+                    ]
                 }) },
                 ui: { ...equicord.ui, modals: { ...equicord.ui.modals, open(options) {
                     const samples = [];
@@ -1722,7 +1726,8 @@ fn image_zoom_pans_across_the_selected_attachment_and_masks_the_lens() {
         };
         assert!(json.contains("vc-zoom"));
         assert_eq!(json.contains("vc-zoom-b"), attachment.is_none());
-        assert_eq!(json.contains("2. test.png"), attachment.is_none());
+        assert_eq!(json.contains("2. photo"), attachment.is_none());
+        assert!(!json.contains("vc-zoom-c"));
     }
     rig.click(
         "context_menu",
