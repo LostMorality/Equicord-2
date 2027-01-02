@@ -32474,8 +32474,18 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
         rig.storage("QuickReply")["body"]["children"][1]["value"],
         "pending reply"
     );
+    rig.after("test:action", r#"{"action":"mention"}"#);
     rig.before("equicord:keydown", edit);
     assert_eq!(rig.storage("QuickReply")["body"]["children"][0]["value"], "Me");
+    rig.before("equicord:keydown", edit);
+    assert_eq!(rig.storage("QuickReply")["title"], "Reply to Prefix");
+    assert_eq!(
+        rig.storage("QuickReply")["body"]["children"][1]["value"],
+        "pending reply"
+    );
+    assert_eq!(rig.storage("QuickReply")["body"]["children"][2]["value"], false);
+    rig.before("equicord:keydown", edit);
+    assert_eq!(rig.storage("QuickReply")["body"]["children"][0]["value"], "");
     rig.after("equicord:channel-select", "{}");
     rig.before("equicord:keydown", edit);
     rig.after("test:action", r#"{"action":"draft","value":"photo caption"}"#);

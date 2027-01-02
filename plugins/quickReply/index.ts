@@ -61,7 +61,7 @@ function onKeyDown(event: KeyboardEvent) {
     if (!viewer || !channelId) return;
     const channel = ChannelStore.getChannel(channelId);
     if (!channel || (channel.guild_id && !PermissionStore.can(PermissionsBits.SEND_MESSAGES, channel))) return;
-    const edit = event.shiftKey;
+    let edit = event.shiftKey;
     const blocked = Settings.plugins.NoBlockedMessages;
     const keywords = Settings.plugins.BlockKeywords;
     const ignore = settings.store.ignoreBlockedAndIgnored;
@@ -74,7 +74,6 @@ function onKeyDown(event: KeyboardEvent) {
     const messages = MessageStore.getMessages(channelId, 100).filter(message => {
         const author = message.author?.id;
         if (!author || !message.id || message.deleted || (message.flags & 64) || ![0, 19].includes(message.type)) return false;
-        if (edit && (author !== viewer || (!message.content && !message.attachments?.length))) return false;
         if ((ignore || blocked?.enabled) && suppressed(author, ignore || hideIgnored)) return false;
         if (!blocked?.enabled) return true;
         if (author !== viewer && keywords?.enabled && keywords.ignoreBlockedMessages !== false && containsBlockedKeywords(message, keywords)) return false;
@@ -86,10 +85,18 @@ function onKeyDown(event: KeyboardEvent) {
         }
         return true;
     });
-    const index = messages.findIndex(m => m.id === (edit ? editId : replyId));
-    const next = messages[index < 0 ? messages.length - 1 : index + (event.key === "ArrowUp" ? -1 : 1)];
+    const candidates = edit ? messages.filter(m => m.author.id === viewer && (m.content || m.attachments?.length)) : messages;
+    const index = candidates.findIndex(m => m.id === (edit ? editId : replyId));
+    let next: typeof target = candidates[index < 0 ? candidates.length - 1 : index + (event.key === "ArrowUp" ? -1 : 1)];
     if (!next && !modal) return;
     event.preventDefault();
+    const restoreReply = !next && edit;
+    if (restoreReply) {
+        editId = undefined;
+        if (!editing) return;
+        next = messages.find(m => m.id === replyId);
+        edit = false;
+    }
     if (!next) return close();
 
     if (edit) {
@@ -102,8 +109,9 @@ function onKeyDown(event: KeyboardEvent) {
     }
     editing = edit;
     target = next;
-    mention = settings.store.shouldMention !== MentionOptions.DISABLED;
-    if (settings.store.shouldMention === MentionOptions.NO_REPLY_MENTION_PLUGIN && Settings.plugins.NoReplyMention?.enabled) {
+    const newReply = !edit && !restoreReply;
+    if (newReply) mention = settings.store.shouldMention !== MentionOptions.DISABLED;
+    if (newReply && settings.store.shouldMention === MentionOptions.NO_REPLY_MENTION_PLUGIN && Settings.plugins.NoReplyMention?.enabled) {
         const prefs = Settings.plugins.NoReplyMention;
         const users = String(prefs.userList ?? "").split(/[\s,]+/);
         const roles = String(prefs.roleList ?? "").split(/[\s,]+/);
