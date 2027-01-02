@@ -10,12 +10,14 @@ import definePlugin, { OptionType } from "@utils/types";
 
 const TENOR_RE = /^https:\/\/(?:www\.)?tenor\.com\//;
 const MAX_CACHE = 300;
+const IS_COMPONENTS_V2 = 1 << 15;
 
 interface CachedLinkedMsg {
     sources: Set<string>;
     authorName: string;
     authorAvatar?: string;
     content: string;
+    componentText?: string[];
     mentions: Record<string, any>[];
     timestamp?: string;
     images: Map<string, { width: number; height: number }>;
@@ -69,12 +71,37 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     const author = msg.author ?? {};
     const attachments: Record<string, any>[] = Array.isArray(msg.attachments) ? msg.attachments : [];
     const embeds: Record<string, any>[] = Array.isArray(msg.embeds) ? msg.embeds : [];
-    const components: unknown[] = Array.isArray(msg.components) ? msg.components : [];
+    const components: Record<string, any>[] = Array.isArray(msg.components) ? msg.components : [];
 
-    const media = attachments.filter(a => {
+    const componentText: string[] | undefined = msg.flags & IS_COMPONENTS_V2 ? [] : undefined;
+    const media = componentText ? [] : attachments.filter(a => {
         if (!a || a.spoiler || a.filename?.startsWith?.("SPOILER_")) return false;
         return a.content_type ? a.content_type.startsWith?.("image/") : /\.(png|jpe?g|gif|webp)$/i.test(a.filename ?? "");
     });
+    if (componentText) {
+        const files = new Map(attachments.filter(a => a?.id).map(a => [a.id, a]));
+        const pending = components.slice(0, 40).reverse();
+        for (let remaining = 40; pending.length && remaining > 0; remaining--) {
+            const component = pending.pop();
+            if (!component || component.spoiler) continue;
+            if (component.type === 10) {
+                const text = previewText(component.content);
+                if (text) componentText.push(text);
+            } else if (component.type === 9 || component.type === 17) {
+                if (component.accessory?.type === 11) pending.push(component.accessory);
+                if (Array.isArray(component.components)) pending.push(...component.components.slice(0, remaining).reverse());
+            } else if (component.type === 11 || component.type === 12) {
+                const items = component.type === 11 ? [component] : component.items;
+                if (!Array.isArray(items)) continue;
+                for (const item of items.slice(0, 10)) {
+                    if (!item?.media || item.spoiler || item.media.spoiler) continue;
+                    const image = files.get(item.media.attachment_id) ?? item.media;
+                    if (image.spoiler || image.filename?.startsWith?.("SPOILER_")) continue;
+                    if (image.content_type?.startsWith?.("image/")) media.push(image);
+                }
+            }
+        }
+    }
     const embedText: CachedLinkedMsg["embedText"] = [];
     for (const embed of embeds) {
         if (!embed || embed.spoiler) continue;
@@ -106,6 +133,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
             ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.${String(author.avatar).startsWith("a_") ? "gif" : "png"}`
             : undefined,
         content: previewText(msg.content),
+        componentText,
         embedText,
         mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
         timestamp: typeof msg.timestamp === "string" ? msg.timestamp : undefined,
@@ -217,8 +245,9 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         const sent = new Date(entry.timestamp ?? NaN);
         if (!Number.isNaN(sent.getTime())) author.push({ type: "text", text: sent.toLocaleString(), color: "muted", size: 12 });
         const imageOnly = !entry.requiresRich && entry.images.size && entry.attachmentsCount <= entry.images.size;
-        const text = entry.content || (imageOnly || (!compact && entry.embedText.length)
-            ? "" : noContent(entry.attachmentsCount, entry.embedsCount));
+        const components = compact ? undefined : entry.componentText;
+        const hasBody = components ? components.length || entry.images.size : imageOnly || (!compact && entry.embedText.length);
+        const text = entry.content || (hasBody ? "" : noContent(entry.attachmentsCount, entry.embedsCount));
         const size = compact ? 13 : 14;
         const guildId = entry.guildId === "@me" ? undefined : entry.guildId;
         const children: Equicord.UiNode[] = [
@@ -226,6 +255,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         ];
         if (text) children.push(messageMarkdown(text, guildId, entry.mentions, size));
         if (!compact) {
+            for (const content of components ?? []) children.push(messageMarkdown(content, guildId, entry.mentions, size));
             for (const { title, description } of entry.embedText) {
                 const body: Equicord.UiNode[] = [];
                 if (title) body.push({ type: "text", text: title, weight: 600, size });
@@ -234,6 +264,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
             }
         }
         for (const [src, { width, height }] of entry.images) {
+            if (compact && entry.componentText) break;
             const image: Equicord.UiNode = { type: "image", src, width: compact ? 180 : 300, animated: /\.gif(?:[?#]|$)/i.test(src) };
             if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0) {
                 const limit = compact && width > height ? 400 : 300;

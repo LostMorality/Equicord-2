@@ -15153,6 +15153,62 @@ fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
 }
 
 #[test]
+fn linked_previews_only_show_visible_component_text_and_media_in_rich_mode() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    let plugin = "MessageLinkEmbeds";
+    let key = "plugins.MessageLinkEmbeds.automodEmbeds";
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":1}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        &json!({
+            "channel_id":"100000000000000010", "id":"100000000000000101", "flags":32768,
+            "author":{"id":"1","username":"nobody"}, "content":"",
+            "attachments":[
+                {"id":"2","filename":"secret.png","content_type":"image/png","proxy_url":"https://media.discordapp.net/secret.png"},
+                {"id":"3","filename":"photo.png","content_type":"image/png","proxy_url":"https://media.discordapp.net/photo.png"}
+            ],
+            "components":[
+                {"type":17,"spoiler":true,"components":[{"type":10,"content":"secret"}]},
+                {"type":17,"components":[
+                    {"type":9,"components":[{"type":10,"content":"**News** ||secret||"}],
+                     "accessory":{"type":11,"media":{"content_type":"image/png","proxy_url":"https://media.discordapp.net/thumb.png"}}},
+                    {"type":12,"items":[
+                        {"spoiler":true,"media":{"attachment_id":"2"}},
+                        {"media":{"attachment_id":"3","url":"attachment://photo.png"}},
+                        {"media":{"content_type":"video/mp4","proxy_url":"https://media.discordapp.net/secret.mp4"}}
+                    ]}
+                ]}
+            ]
+        })
+        .to_string(),
+    );
+    settings_model::put(key, json!("prefer"));
+    rig.builtin(plugin);
+    let source = json!({
+        "author":{"id":"848339671629299742"},
+        "content":"https://discord.com/channels/@me/100000000000000010/100000000000000101"
+    });
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000100, source.clone());
+    assert_valid_ui_node(&view, plugin);
+    assert!(!view.to_string().contains("secret"));
+    let children = &view["children"][0]["children"];
+    assert_eq!(children[1]["children"][0]["text"], "News");
+    assert_eq!(children[1]["children"][0]["weight"], 600);
+    assert_eq!(children[1]["children"][1]["text"], " [spoiler]");
+    assert_eq!(children[2]["src"], "https://media.discordapp.net/thumb.png");
+    assert_eq!(children[3]["src"], "https://media.discordapp.net/photo.png");
+    settings_model::put(key, json!("always"));
+    rig.engine.handle(Task::Setting(key.to_owned()));
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);
+    settings_model::remove(key);
+    assert!(!view.to_string().contains("News"));
+    assert!(!view.to_string().contains(".png"));
+    state::reset();
+}
+
+#[test]
 fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
     use crate::api::state;
     let mut rig = Rig::new();
