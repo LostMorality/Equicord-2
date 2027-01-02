@@ -242,9 +242,10 @@ let pendingDouble: number | undefined;
 let removeMouse: (() => void) | undefined;
 
 function trackKey(event: KeyboardEvent) {
-    if (event.key !== "Backspace" && event.key !== "Delete") return;
-    if (event.type === "keydown") held.add(event.key.toUpperCase());
-    else held.delete(event.key.toUpperCase());
+    if (!["Backspace", "Delete", "Control", "Shift", "Alt"].includes(event.key)) return;
+    const key = event.key === "Control" ? "CTRL" : event.key.toUpperCase();
+    if (event.type === "keydown") held.add(key);
+    else held.delete(key);
 }
 
 definePlugin({
@@ -370,6 +371,7 @@ definePlugin({
         if (count === 1 && modifier === "NONE" && double !== "NONE" && s.doubleClickModifier === "NONE") {
             pendingSingle = setTimeout(() => {
                 pendingSingle = undefined;
+                if (held.size) return;
                 void perform().catch(() => {});
             }, s.clickTimeout);
         } else if (count === 2 && s.deferDoubleClickForTriple && s.tripleClickAction !== "NONE"

@@ -5174,6 +5174,17 @@ fn message_click_actions_cancel_on_press_and_continue_after_a_failed_reaction() 
     rig.after("test:down", "{}");
     rig.after("test:tick", "{}");
     assert!(rig.storage(plugin)["actions"].is_null());
+    rig.before("equicord:message-click", &click(1, false));
+    rig.after(
+        "equicord:modifiers",
+        r#"{"ctrl":true,"shift":false,"alt":false,"meta":false}"#,
+    );
+    rig.after("test:tick", "{}");
+    assert!(rig.storage(plugin)["actions"].is_null());
+    rig.after(
+        "equicord:modifiers",
+        r#"{"ctrl":false,"shift":false,"alt":false,"meta":false}"#,
+    );
     rig.before("equicord:message-click", &click(2, false));
     rig.before("equicord:message-click", &click(3, false));
     rig.after("test:tick", "{}");
