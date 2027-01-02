@@ -298,7 +298,12 @@ definePlugin({
     gateway: {
         READY: resetTranslations,
         MESSAGE_UPDATE(data) {
-            if (typeof data.content === "string") forgetTranslation(data.id);
+            if (typeof data.content !== "string") return;
+            const cached = messageCache.get(data.id);
+            if (cached && cached.original === data.content) cached.replaced = false;
+            else messageCache.delete(data.id);
+            if (inProgress.get(data.id)?.text !== data.content) inProgress.delete(data.id);
+            if (failed.get(data.id) !== data.content.trim()) failed.delete(data.id);
         },
         MESSAGE_DELETE(data) {
             forgetTranslation(data.id);

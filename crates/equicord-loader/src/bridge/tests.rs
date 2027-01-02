@@ -14721,6 +14721,13 @@ fn message_translate_switches_display_modes_without_rewriting_history() {
         state::query("message", &channel.to_string(), &id.to_string())["content"],
         " bonjour "
     );
+    let update = json!({"channel_id":channel.to_string(),"id":id.to_string(),"content":" bonjour "}).to_string();
+    state::ingest("MESSAGE_UPDATE", &update);
+    rig.after("MESSAGE_UPDATE", &update);
+    render(&mut rig);
+    render(&mut rig);
+    assert_eq!(REQUESTS.load(Ordering::Relaxed), 1);
+    assert_eq!(content(), "**hello**");
     for (choice, expected) in [("orig-in-subtext", " bonjour "), ("trans-in-subtext", "hello")] {
         settings_model::put(mode, json!(choice));
         rig.engine.handle(Task::Setting(mode.to_owned()));
