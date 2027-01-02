@@ -84,8 +84,15 @@ interface Group {
     recipient_ids?: string[];
 }
 
+interface Member {
+    user_id?: string;
+    user?: { id: string; };
+    roles?: string[];
+}
+
 interface Guild {
     id: string;
+    members?: Member[];
     name?: string;
     icon?: string | null;
     properties?: { name: string; icon?: string | null; };
@@ -98,7 +105,7 @@ interface Ready {
     guilds?: Guild[];
     private_channels?: Group[];
     relationships?: Relationship[];
-    merged_members?: { user_id?: string; user?: { id: string; }; roles?: string[]; }[][];
+    merged_members?: Member[][];
 }
 
 let me: string | undefined;
@@ -121,6 +128,12 @@ function clearAccount() {
     groupIcons.clear();
     me = undefined;
     lists = { guilds: {}, groups: {}, friends: {}, requests: {} };
+}
+
+function ownRoles(members?: Member[], id?: string) {
+    if (!id) return;
+    const roles = members?.find(m => (m.user_id ?? m.user?.id) === id)?.roles;
+    if (Array.isArray(roles)) return roles.map(String);
 }
 
 function roleChanges(previous: string[], current: string[]) {
@@ -330,8 +343,8 @@ definePlugin({
             guildRoles.clear();
             selfChangedRoles.clear();
             data?.guilds?.forEach((guild, i) => {
-                const self = data.merged_members?.[i]?.find(m => (m.user_id ?? m.user?.id) === data.user?.id);
-                if (self?.roles) guildRoles.set(guild.id, self.roles.map(String));
+                const roles = ownRoles(data.merged_members?.[i], data.user?.id) ?? ownRoles(guild.members, data.user?.id);
+                if (roles) guildRoles.set(guild.id, roles);
             });
             void syncAndRunChecks(data);
         },
@@ -362,6 +375,8 @@ definePlugin({
             const name = guild.properties?.name ?? guild.name;
             if (guild.unavailable || !name) return;
             lists.guilds[guild.id] = name;
+            const roles = ownRoles(guild.members, me);
+            if (roles) guildRoles.set(guild.id, roles);
             const icon = guild.properties?.icon ?? guild.icon;
             if (icon) guildIcons.set(guild.id, `https://cdn.discordapp.com/icons/${guild.id}/${icon}.png`);
             save();

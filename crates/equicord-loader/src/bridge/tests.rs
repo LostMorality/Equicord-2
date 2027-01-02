@@ -6488,7 +6488,14 @@ fn relationship_notifier_toasts_removals_offline_and_live() {
 
     rig.after("GUILD_DELETE", r#"{"id":"12","unavailable":true}"#);
     rig.after("GUILD_DELETE", r#"{"id":"11"}"#);
-    rig.after("GUILD_CREATE", r#"{"id":"13","properties":{"name":"Joined"}}"#);
+    rig.after(
+        "GUILD_CREATE",
+        r#"{"id":"13","properties":{"name":"Joined"},"members":[{"user_id":"6","roles":["70"]},{"user":{"id":"5"},"roles":["71"]}]}"#,
+    );
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"13","user":{"id":"5"},"roles":[]}"#,
+    );
     rig.after("GUILD_DELETE", r#"{"id":"13"}"#);
     card::drain();
     CARDS.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -6510,6 +6517,7 @@ fn relationship_notifier_toasts_removals_offline_and_live() {
         drain_bodies(),
         [
             "You were removed from the server Kept Server.",
+            r#"You lost 1 role in Joined: "71""#,
             "You were removed from the server Joined.",
             "kept removed you as a friend.",
             "A friend request from asking has been removed.",
