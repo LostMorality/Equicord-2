@@ -3,6 +3,7 @@ import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings, migratePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, MessageStore, RelationshipStore, UserStore } from "@api/Stores";
 import { Devs, EquicordDevs } from "@utils/constants";
+import { memberEvents } from "@utils/memberEvents";
 import { avatarUrlFor } from "@utils/mentionAccessory";
 import { openModal } from "@utils/modal";
 import { openChannel, showToast } from "@utils/native";
@@ -277,12 +278,21 @@ definePlugin({
         CHANNEL_RECIPIENT_ADD: refreshFooters,
         CHANNEL_RECIPIENT_REMOVE: refreshFooters,
         USER_UPDATE: refreshFooters,
-        GUILD_MEMBER_ADD({ user }) {
-            if (user) refreshFooters(user);
-        },
-        GUILD_MEMBER_UPDATE({ user }) {
-            if (user) refreshFooters(user);
-        },
+        ...memberEvents((_, members) => {
+            if (!footers.size) return;
+            const users = new Set<string>();
+            for (const member of members) {
+                if (member?.user?.id) users.add(member.user.id);
+            }
+            if (!users.size) return;
+            for (const [messageId, ids] of footers) {
+                for (const id of ids) {
+                    if (!users.has(id)) continue;
+                    refreshMessageAccessories(messageId);
+                    break;
+                }
+            }
+        }),
         THREAD_CREATE: refreshFooters,
         THREAD_UPDATE: refreshFooters,
         THREAD_DELETE: refreshFooters,

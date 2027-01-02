@@ -17693,6 +17693,16 @@ fn better_forwards_shows_private_channel_icons_and_names() {
                     r#"{"id":"31","channel_id":"24","author":{"id":"848339671629299742","username":"thororen","global_name":"Reader"}}"#,
                     "Ace, Reader",
                 ),
+                (
+                    "VOICE_STATE_UPDATE",
+                    r#"{"guild_id":"100","channel_id":"24","user_id":"848339671629299742","member":{"user":{"id":"848339671629299742","username":"thororen","global_name":"Speaker"}}}"#,
+                    "Ace, Speaker",
+                ),
+                (
+                    "GUILD_MEMBERS_CHUNK",
+                    r#"{"guild_id":"100","members":[{"user":{"id":"848339671629299742","username":"thororen","global_name":"Writer"}}]}"#,
+                    "Ace, Writer",
+                ),
             ] {
                 state::ingest(event, data);
                 rig.after(event, data);
