@@ -6,6 +6,7 @@ import { definePluginSettings } from "@api/Settings";
 import { GuildStore, RelationshipStore, UserStore } from "@api/Stores";
 import { getCachedUser } from "@api/Users";
 import { Devs } from "@utils/constants";
+import { memberEvents } from "@utils/memberEvents";
 import { openUserProfile } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -256,13 +257,12 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
+        ...memberEvents((_, members) => {
+            if (members.some(member => nameChanged(member?.user))) refresh();
+        }),
         MESSAGE_CREATE: refreshName,
-        GUILD_MEMBER_ADD: refreshName,
-        GUILD_MEMBER_UPDATE: refreshName,
+        MESSAGE_UPDATE: refreshName,
         VOICE_STATE_UPDATE: refreshName,
-        GUILD_MEMBERS_CHUNK({ members }) {
-            if (Array.isArray(members) && members.some(member => nameChanged(member?.user))) refresh();
-        },
     },
     toolboxActions: {
         "Implicit Relationships": showImplicit,

@@ -5,6 +5,7 @@ import { refreshMemberListDecorators } from "@api/MemberListDecorators";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
+import { memberEvents } from "@utils/memberEvents";
 import { confirmAction, openModal } from "@utils/modal";
 import { openChannel } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -477,6 +478,9 @@ definePlugin({
     },
 
     gateway: {
+        ...memberEvents((_, members) => {
+            if (recipientNames.size && members.some(m => recipientChanged(m?.user?.id))) renderPins();
+        }),
         READY(data: { user?: { id?: string } }) {
             latest.clear();
             panelOwner = "";
@@ -499,14 +503,9 @@ definePlugin({
         MESSAGE_UPDATE({ author }) {
             if (recipientChanged(author?.id)) renderPins();
         },
-        GUILD_MEMBER_ADD: refreshRecipient,
-        GUILD_MEMBER_UPDATE: refreshRecipient,
         RELATIONSHIP_ADD: refreshRecipient,
         RELATIONSHIP_UPDATE: refreshRecipient,
         VOICE_STATE_UPDATE: refreshRecipient,
-        GUILD_MEMBERS_CHUNK({ members }) {
-            if (recipientNames.size && Array.isArray(members) && members.some(m => recipientChanged(m?.user?.id))) renderPins();
-        },
         "equicord:channel-select"() {
             if (panelOwner) renderPins();
         },

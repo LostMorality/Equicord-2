@@ -22537,6 +22537,16 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
             r#"{"guild_id":"10","nonce":"other","members":[{"user":{"id":"4","username":"renamed","global_name":"Nobody"}}]}"#,
             true,
         ),
+        (
+            "PASSIVE_UPDATE_V2",
+            r#"{"guild_id":"10","updated_members":[{"user":{"id":"4","username":"renamed","global_name":null}}]}"#,
+            false,
+        ),
+        (
+            "MESSAGE_REACTION_ADD",
+            r#"{"guild_id":"10","channel_id":"11","user_id":"4","member":{"user":{"id":"4","username":"nobody"}}}"#,
+            true,
+        ),
     ] {
         crate::api::state::ingest(event, data);
         rig.after(event, data);
@@ -26866,6 +26876,16 @@ fn pin_dms_keeps_the_selected_conversation_in_a_collapsed_category() {
             "GUILD_MEMBER_ADD",
             r#"{"guild_id":"20","user":{"id":"1","username":"nobody","global_name":"New"}}"#,
             "New",
+        ),
+        (
+            "PASSIVE_UPDATE_V1",
+            r#"{"guild_id":"20","members":[{"user":{"id":"1","username":"nobody","global_name":"Passive"}}]}"#,
+            "Passive",
+        ),
+        (
+            "THREAD_MEMBERS_UPDATE",
+            r#"{"guild_id":"20","id":"22","added_members":[{"user_id":"1","member":{"user":{"id":"1","username":"nobody","global_name":"Thread"}}}]}"#,
+            "Thread",
         ),
         (
             "VOICE_STATE_UPDATE",
