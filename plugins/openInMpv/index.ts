@@ -35,23 +35,17 @@ function discordMediaUrl(value: unknown): string | undefined {
     }
 }
 
-function isMediaUrl(value: unknown): boolean {
-    const href = discordMediaUrl(value);
-    if (!href) return false;
-    return MEDIA_EXTENSION.test(new URL(href).pathname);
-}
-
 function videos(message: Record<string, any> | undefined, attachmentId?: string) {
     const results = new Map<string, string>();
     if (!message) return results;
     const attachments: Record<string, any>[] = Array.isArray(message.attachments) ? message.attachments : [];
     for (const attachment of attachments) {
         if (attachmentId && attachment.id !== attachmentId) continue;
-        const isTypedMedia = /^video\//.test(attachment.content_type ?? "");
-        if (isTypedMedia || isMediaUrl(attachment.url) || isMediaUrl(attachment.proxy_url)) {
-            const url = discordMediaUrl(attachment.url) ?? discordMediaUrl(attachment.proxy_url);
-            if (url) results.set(url, attachment.filename || "Video " + (results.size + 1));
-        }
+        const original = discordMediaUrl(attachment.url);
+        const proxy = discordMediaUrl(attachment.proxy_url);
+        const url = [original, proxy].find(href => href && MEDIA_EXTENSION.test(new URL(href).pathname))
+            ?? (/^video\//.test(attachment.content_type ?? "") ? original ?? proxy : undefined);
+        if (url) results.set(url, attachment.filename || "Video " + (results.size + 1));
     }
     if (attachmentId) return results;
     for (const embed of message.embeds ?? []) {

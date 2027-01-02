@@ -24492,7 +24492,10 @@ fn mpv_popover_picks_only_current_discord_videos() {
     let second = "https://media.discordapp.net/second.mp4";
     for (id, attachments) in [
         (300000000000000002u64, json!([{"url":"https://example.com/movie.mp4"}])),
-        (300000000000000003, json!([{"url":first,"filename":"first.webm"}])),
+        (
+            300000000000000003,
+            json!([{"url":"https://cdn.discordapp.com/download","proxy_url":first,"content_type":"video/webm"}]),
+        ),
         (
             300000000000000004,
             json!([{"url":first,"filename":"first.webm"},{"url":second,"filename":"second.mp4"}]),
