@@ -244,6 +244,15 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
+        MESSAGE_CREATE({ author }) {
+            if (author?.username && missing.has(author.id)) refresh();
+        },
+        GUILD_MEMBER_ADD({ user }) {
+            if (user?.username && missing.has(user.id)) refresh();
+        },
+        GUILD_MEMBER_UPDATE({ user }) {
+            if (user?.username && missing.has(user.id)) refresh();
+        },
         GUILD_MEMBERS_CHUNK({ members, nonce }) {
             if (!lookupNonce || nonce !== lookupNonce || !Array.isArray(members) || !missing.size) return;
             let changed = false;

@@ -20523,7 +20523,7 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
                 stores: {
                     ...equicord.stores, me: () => ({ id: "99" }), guilds: () => [],
                     relationship: id => id === "3" ? { type: 1 } : equicord.stores.relationship(id),
-                    user: id => id === "4" ? undefined : { username: id === "1" ? "Alice" : "Bob" }
+                    user: id => id === "4" ? equicord.stores.user(id) : { username: id === "1" ? "Alice" : "Bob" }
                 },
                 RestAPI: { async get(req) {
                     equicord.storage.set("url", req.url);
@@ -20565,6 +20565,13 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
             .collect::<Vec<_>>()
     };
     assert_eq!(ids(&state), ["2", "1"]);
+    rig.after("find-user", r#"{"query":"nobody"}"#);
+    assert!(ids(&rig.storage(NAME)).is_empty());
+    let message = r#"{"channel_id":"10","id":"20","author":{"id":"4","username":"nobody"}}"#;
+    crate::api::state::ingest("MESSAGE_CREATE", message);
+    rig.after("MESSAGE_CREATE", message);
+    rig.pump();
+    assert_eq!(ids(&rig.storage(NAME)), ["4"]);
     rig.after("find-user", r#"{"query":"alice"}"#);
     assert_eq!(ids(&rig.storage(NAME)), ["1"]);
     let blocked = r#"{"id":"1","type":2}"#;
@@ -20577,6 +20584,10 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
     toolbox_click(plugin, "Implicit Relationships");
     rig.pump();
     assert_eq!(ids(&rig.storage(NAME)), ["2", "1"]);
+    let member = r#"{"guild_id":"10","user":{"id":"4","username":"nobody"}}"#;
+    crate::api::state::ingest("GUILD_MEMBER_UPDATE", member);
+    rig.after("GUILD_MEMBER_UPDATE", member);
+    assert_eq!(ids(&rig.storage(NAME)), ["4", "2", "1"]);
     rig.disable(NAME);
     assert_eq!(rig.storage(NAME)["closed"], true);
     assert!(
