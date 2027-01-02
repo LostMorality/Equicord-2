@@ -4,6 +4,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PresenceStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { getLegacyUserSetting } from "@api/UserSettings";
 import { Devs, EquicordDevs } from "@utils/constants";
+import { inlineReply } from "@utils/inlineMarkdown";
 import { openChannel, showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -273,7 +274,7 @@ definePlugin({
                 if ((guildSettings.get("@me")?.channelOverrides.get(ch.id)?.mutedUntil ?? 0) > Date.now()) return;
             }
 
-            const author = msg.author.global_name || msg.author.username || "Unknown";
+            const author = msg.member?.nick || msg.author.global_name || msg.author.username || "Unknown";
             let place = "";
             let icon: string | undefined;
             if (ch.guild_id) {
@@ -286,23 +287,17 @@ definePlugin({
                 const rawGroup = ch.name?.trim() || (recipients?.map((user: any) => user?.username).filter(Boolean).slice(0, 3).join(", ") ?? "");
                 place = rawGroup.length > 20 ? `${rawGroup.slice(0, 20)}...` : rawGroup;
             }
-            const rawBody = typeof msg.content === "string" ? msg.content : "";
-            let body = rawBody.length > 500 ? `${rawBody.slice(0, 500)}...` : rawBody;
+            const text = typeof msg.content === "string" ? msg.content : "";
+            let body = inlineReply({
+                content: text.length > 500 ? `${text.slice(0, 500)}...` : text,
+                channel_id: ch.id,
+                mentions: msg.mentions,
+            });
             if (!body) {
                 if (Array.isArray(msg.attachments) && msg.attachments.length > 0) body = "[Attachment]";
                 else if (Array.isArray(msg.sticker_items) && msg.sticker_items.length > 0) body = "[Sticker]";
                 else if (Array.isArray(msg.embeds) && msg.embeds.length > 0) body = "[Embed]";
             }
-            body = body.replace(/\|\|[\s\S]*?(?:\|\||$)/g, "[spoiler]")
-                .replace(/<@!?(\d+)>/g, (match, id) => {
-                    const user = msg.mentions?.find((mention: any) => mention.id === id) ?? UserStore.getUser(id);
-                    return user ? "@" + (user.global_name || user.username) : match;
-                })
-                .replace(/<#(\d+)>/g, (match, id) => {
-                    const name = ChannelStore.getChannel(id)?.name;
-                    return name ? "#" + name : match;
-                })
-                .replace(/<a?:(\w+):\d+>/g, ":$1:");
             showNotification({
                 title: place || author,
                 body: place ? `${author}: ${body}` : body,

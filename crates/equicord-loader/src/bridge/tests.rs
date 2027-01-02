@@ -7312,6 +7312,39 @@ fn toast_context_menu_acknowledges_only_the_clicked_unread_message() {
 }
 
 #[test]
+fn toast_previews_use_server_names_and_leave_code_and_hidden_channels_alone() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    let mut rig = Rig::new();
+    let ready = json!({
+        "user":{"id":"848339671629299742"},
+        "guilds":[{"id":"10","name":"Server",
+            "members":[{"user":{"id":"848339671629299742"},"roles":[]}],
+            "roles":[{"id":"10","permissions":"1024"},{"id":"13","name":"Team"}],
+            "channels":[{"id":"11","type":0,"name":"chat"},
+                {"id":"12","type":0,"name":"hidden","permission_overwrites":[{"id":"10","deny":"1024"}]}]
+        }],
+        "user_guild_settings":[{"guild_id":"10","message_notifications":0}]
+    });
+    state::ingest("READY", &ready.to_string());
+    rig.builtin("ToastNotifications");
+    CARDS.store(true, Ordering::Relaxed);
+    let message = json!({
+        "channel_id":"11","author":{"id":"1","username":"nobody"},"member":{"nick":"Guest"},
+        "mentions":[{"id":"848339671629299742","username":"thororen","member":{"nick":"Host"}}],
+        "content":"**Hi** <@848339671629299742> <@&13> <#11> <#12> `<@&13>` ||secret||"
+    });
+    rig.after("MESSAGE_CREATE", &message.to_string());
+    CARDS.store(false, Ordering::Relaxed);
+    state::reset();
+    let cards = card::drain();
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].body, "Guest: Hi @Host @Team #chat <#12> <@&13> [spoiler]");
+}
+
+#[test]
 fn toast_notifications_check_native_streamer_mode_for_each_message() {
     use crate::api::state;
     use crate::plugin_api::notifications::{CARDS, card};
