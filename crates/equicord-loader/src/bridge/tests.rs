@@ -29984,6 +29984,9 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
                         await plugin.start();
                         plugin.toolboxActions["Open Profile Sets"]();
                         await panel.onAction("save");
+                        equicord.storage.set("mainPreview", equicord.storage.get("preview"));
+                        plugin.toolboxActions["Open Profile Sets"]();
+                        equicord.storage.set("reopened", equicord.storage.get("preview"));
                         await panel.onAction("section:server");
                         await panel.onAction("save");
                     }});
@@ -30010,7 +30013,15 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
                 },
                 ui: {...equicord.ui, modals: {...equicord.ui.modals, open(options) {
                     panel = options;
-                    return {close(){}, update({body}) { equicord.storage.set("preview", body); }};
+                    return {
+                        close(){},
+                        previewGif(bytes) {
+                            if (equicord.storage.get("gifBytes")) return null;
+                            equicord.storage.set("gifBytes", Array.from(bytes));
+                            return "equicord/preview/1.gif";
+                        },
+                        update({body}) { equicord.storage.set("preview", body); }
+                    };
                 }}},
                 dataStore: {...equicord.dataStore, async get() { return []; },
                     async set(key, items) { equicord.storage.set(key, items[0]); }}
@@ -30032,6 +30043,11 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
     );
     assert_eq!(main["avatarDataUrl"], "data:image/gif;base64,AQMEBQ==");
     assert_eq!(server["avatarDataUrl"], "data:image/png;base64,AgMEBQ==");
+    let avatar = &stored["mainPreview"]["children"][3]["children"][0];
+    assert_eq!(avatar["src"], "equicord/preview/1.gif");
+    assert_eq!(avatar["size"], 56);
+    assert_eq!(stored["gifBytes"], json!([1, 3, 4, 5]));
+    assert_eq!(stored["reopened"]["children"][3]["text"], "Main\nGlobal");
     let preview = &stored["preview"]["children"][3]["children"];
     assert_eq!(preview[0]["type"], "image");
     assert_eq!(preview[0]["src"], server["avatarDataUrl"]);
