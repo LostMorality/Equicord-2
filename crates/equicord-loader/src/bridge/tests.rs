@@ -1282,7 +1282,9 @@ fn image_menus_find_forwarded_attachments_and_skip_emoji_targets() {
     state::reset();
     rig.builtin("RemixRevived");
     rig.builtin("ImageZoom");
-    let image = json!({"id":"33","filename":"photo.webp","url":"https://example.invalid/photo.webp"});
+    rig.builtin("DirectFileDownload");
+    let image =
+        json!({"id":"33","filename":"photo.webp","url":"https://cdn.discordapp.com/attachments/11/33/photo.webp"});
     let snapshot = json!({"attachments":[image]});
     state::ingest(
         "MESSAGE_CREATE",
@@ -1295,13 +1297,14 @@ fn image_menus_find_forwarded_attachments_and_skip_emoji_targets() {
         (Some("22"), None, Some("55"), false),
     ] {
         let menu = json!({
-            "navId":"image-context","navIds":["image-context"],"channelId":"11","messageId":message,
+            "navId":"attachment-link-context","navIds":["image-context","attachment-context","attachment-link-context"],
+            "channelId":"11","messageId":message,
             "attachmentId":attachment,"emojiId":emoji,"children":[]
         });
         let Some(Verdict::Replace(rows)) = rig.before("equicord:context-menu-patch", &menu.to_string()) else {
             panic!("missing menu");
         };
-        for action in ["vc-remix", "vc-zoom"] {
+        for action in ["vc-remix", "vc-zoom", "download-file-33"] {
             assert_eq!(rows.contains(action), expected, "{action} {menu}");
         }
     }
