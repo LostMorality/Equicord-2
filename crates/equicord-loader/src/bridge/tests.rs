@@ -13996,6 +13996,14 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
         "MESSAGE_UPDATE",
         r#"{"guild_id":"10","author":{"id":"4"},"member":{"roles":[]},"mentions":[{"id":"3","member":{"nick":"Edited"}}]}"#,
     );
+    crate::api::state::ingest(
+        "THREAD_CREATE",
+        r#"{"id":"12","guild_id":"10","type":11,"name":"thread"}"#,
+    );
+    rig.after(
+        "MESSAGE_UPDATE",
+        r#"{"channel_id":"12","id":"22","mentions":[{"id":"7","member":{"nick":"Thread edit"}}]}"#,
+    );
     let menu = json!({
         "navId":"dev-context","target":"dev-context","guildId":"10","roleId":"40",
         "rows":[{"owner":"InRole","target":"dev-context","id":"vc-view-inrole"}],"answers":{}
@@ -14010,7 +14018,7 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
             {"type":"user_mention","userId":"2","name":"Voice"},
             {"type":"user_mention","userId":"3","name":"Edited"},
             {"type":"user_mention","userId":"5","name":"Renamed"},
-            {"type":"user_mention","userId":"7","name":"Mentioned"},
+            {"type":"user_mention","userId":"7","name":"Thread edit"},
             {"type":"user_mention","userId":"6","name":"New"},
             {"type":"user_mention","userId":"8","name":"Late"},
             {"type":"user_mention","userId":"1","name":"New Name"}
@@ -18489,6 +18497,10 @@ fn show_roles_in_chat_uses_current_membership_for_badges_and_menus() {
         "MESSAGE_CREATE",
         r#"{"id":"42","channel_id":"23","guild_id":"222","author":{"id":"1"},"member":{"roles":["10"]}}"#,
     );
+    state::ingest(
+        "THREAD_CREATE",
+        r#"{"id":"25","guild_id":"222","type":11,"name":"thread"}"#,
+    );
     let slot = "message_decoration";
     let render = || message_accessories::resolve_nodes(slot, 23, 42, extensions::visible_for_slot(slot));
     let menu =
@@ -18529,6 +18541,11 @@ fn show_roles_in_chat_uses_current_membership_for_badges_and_menus() {
             "GUILD_CREATE",
             r#"{"id":"222","voice_states":[{"channel_id":"24","user_id":"1","member":{"roles":["20"]}}]}"#,
             "Writer",
+        ),
+        (
+            "MESSAGE_UPDATE",
+            r#"{"id":"45","channel_id":"25","mentions":[{"id":"1","member":{"roles":["10"]}}]}"#,
+            "Reader",
         ),
     ] {
         state::ingest(event, data);

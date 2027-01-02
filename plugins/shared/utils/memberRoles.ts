@@ -1,3 +1,5 @@
+import { ChannelStore } from "@api/Stores";
+
 export const memberRoles = new Map<string, string[] | null>();
 
 export function updateMember(guildId: string, member: Record<string, any>, removed = false) {
@@ -53,8 +55,10 @@ export function memberRoleEvents(
         if (member && updateMember(guild_id, { user_id, ...member })) refresh(member.user?.id ?? member.user_id ?? user_id);
     }
 
-    function messageChanged({ guild_id, author, member, mentions }: Record<string, any>) {
-        updateMessageMembers(guild_id, author?.id, member, mentions, refresh);
+    function messageChanged({ guild_id, channel_id, author, member, mentions }: Record<string, any>) {
+        if (!member && !mentions?.length) return;
+        const guildId = guild_id ?? (channel_id && ChannelStore.getChannel(channel_id)?.guild_id);
+        if (guildId) updateMessageMembers(guildId, author?.id, member, mentions, refresh);
     }
 
     function resetGuild({ id, members, voice_states }: Record<string, any>, event: string) {

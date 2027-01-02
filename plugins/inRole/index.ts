@@ -32,12 +32,14 @@ function recordNestedMember(guildId: string, entry: Record<string, any>): void {
     if (entry?.member) recordMember(guildId, { user_id: entry.user_id, ...entry.member });
 }
 
-function recordMessage({ guild_id, author, member, mentions }: Record<string, any>): void {
-    if (typeof guild_id !== "string") return;
-    if (author && member) recordMember(guild_id, { ...member, user: author });
+function recordMessage({ guild_id, channel_id, author, member, mentions }: Record<string, any>): void {
+    if (!member && !mentions?.length) return;
+    const guildId = resolveGuildId(channel_id, guild_id);
+    if (typeof guildId !== "string") return;
+    if (author && member) recordMember(guildId, { ...member, user: author });
     if (!Array.isArray(mentions)) return;
     for (const user of mentions) {
-        if (user?.member) recordMember(guild_id, { ...user.member, user });
+        if (user?.member) recordMember(guildId, { ...user.member, user });
     }
 }
 
