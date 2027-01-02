@@ -8377,6 +8377,34 @@ fn gateway_rewriters_ilovespam_disable_cameras_show_song_name_and_no_nitro_upsel
 }
 
 #[test]
+fn keyword_notify_migrates_the_old_bot_filter_once() {
+    let mut rig = Rig::new();
+    let dir = rig.home.join("plugins-data");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("KeywordNotify.json"),
+        r#"{"keywordEntries":[{"regex":"build"},{"regex":"release","ignoreBots":true}]}"#,
+    )
+    .unwrap();
+    let key = "plugins.KeywordNotify.ignoreBots";
+    settings_model::set(key, false);
+    rig.builtin("KeywordNotify");
+    let entries = &rig.storage("KeywordNotify")["keywordEntries"];
+    assert_eq!(entries[0]["ignoreBots"], false);
+    assert_eq!(entries[1]["ignoreBots"], true);
+    rig.ui_action("KeywordNotify", "keywords", "add", None);
+    assert_eq!(rig.storage("KeywordNotify")["keywordEntries"][2]["ignoreBots"], true);
+    rig.after("READY", r#"{"user":{"id":"848339671629299742"}}"#);
+    let message = r#"{"id":"10","channel_id":"11","author":{"id":"1","bot":true},"content":"build"}"#;
+    assert!(matches!(
+        rig.before("MESSAGE_CREATE", message),
+        Some(Verdict::Replace(_))
+    ));
+    settings_model::remove(key);
+    rig.disable("KeywordNotify");
+}
+
+#[test]
 fn keyword_notify_keeps_existing_mentions_on_partial_edits() {
     use crate::api::state;
     let mut rig = Rig::new();

@@ -75,6 +75,7 @@ function loadEntries(): KeywordEntry[] {
         .map((e, i) => {
             let whitelist = Array.isArray(e.whitelist) ? e.whitelist.map(String) : [];
             let blacklist = Array.isArray(e.blacklist) ? e.blacklist.map(String) : [];
+            if (e.ignoreBots == null) migrated = true;
             if (Array.isArray(e.listIds) && typeof e.listType === "string") {
                 if (e.listType === "Whitelist") whitelist = e.listIds.map(String);
                 else blacklist = e.listIds.map(String);
@@ -84,7 +85,7 @@ function loadEntries(): KeywordEntry[] {
                 id: typeof e.id === "string" && e.id ? e.id : `kw-${i}`,
                 regex: typeof e.regex === "string" ? e.regex : "",
                 ignoreCase: Boolean(e.ignoreCase),
-                ignoreBots: e.ignoreBots !== undefined ? Boolean(e.ignoreBots) : Boolean(settings.store.ignoreBots),
+                ignoreBots: Boolean(e.ignoreBots ?? settings.store.ignoreBots),
                 whitelist,
                 blacklist,
                 listPriority: (e.listPriority === "Whitelist" ? "Whitelist" : "BlackList") as ListType,
@@ -484,7 +485,7 @@ function handleAction(action: string, value?: string): void {
             id: makeId(),
             regex: "",
             ignoreCase: false,
-            ignoreBots: settings.store.ignoreBots,
+            ignoreBots: true,
             whitelist: [],
             blacklist: [],
             listPriority: "BlackList",
@@ -559,6 +560,7 @@ definePlugin({
     settings,
 
     start() {
+        loadEntries();
         equicord.ui.inboxTabs.add("keywords", {
             label: "Keywords",
             node: renderInbox(loadLog()),
