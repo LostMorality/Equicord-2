@@ -124,6 +124,13 @@ function refreshSelf() {
     else removeButton = addUserAreaButton(buttonId, meta);
 }
 
+const roleEvents = memberRoleEvents(refreshMemberListDecorators);
+
+function refreshGuild(data: Record<string, any>, event: string) {
+    roleEvents[event](data, event);
+    if (data.id) refreshConnection(data.id);
+}
+
 function passiveUpdate(data: Record<string, any>, event: string) {
     if (!data.guild_id) return;
     const snapshot = event === "PASSIVE_UPDATE_V1";
@@ -131,10 +138,14 @@ function passiveUpdate(data: Record<string, any>, event: string) {
     const rolesChanged = updateMembers(data.guild_id, snapshot ? data.members : data.updated_members, voices);
     const voiceChanged = snapshot || voices?.length || data.removed_voice_states?.length;
     if (settings.store.allCallTimers && (rolesChanged || voiceChanged)) refreshMemberListDecorators();
-    if (!voiceChanged || (session && !session.guild)) return;
+    if (voiceChanged) refreshConnection(data.guild_id);
+}
+
+function refreshConnection(guildId: string) {
+    if (session && !session.guild) return;
     const id = readySelf ?? UserStore.getCurrentUser()?.id;
     if (!id) return;
-    if (session !== undefined && session?.guild !== data.guild_id && VoiceStateStore.getVoiceStateForUser(id)?.guild_id !== data.guild_id) return;
+    if (session !== undefined && session?.guild !== guildId && VoiceStateStore.getVoiceStateForUser(id)?.guild_id !== guildId) return;
     session = undefined;
     refreshSelf();
 }
@@ -200,7 +211,9 @@ definePlugin({
         memberRoles.clear();
     },
     gateway: {
-        ...memberRoleEvents(refreshMemberListDecorators),
+        ...roleEvents,
+        GUILD_CREATE: refreshGuild,
+        GUILD_DELETE: refreshGuild,
         PASSIVE_UPDATE_V1: passiveUpdate,
         PASSIVE_UPDATE_V2: passiveUpdate,
         READY({ user }) {

@@ -34906,9 +34906,16 @@ fn call_timer_follows_passive_moves_and_disconnects_in_the_current_guild() {
     assert!(update("PASSIVE_UPDATE_V1", snapshot).is_some());
     let empty = r#"{"guild_id":"10","voice_states":[]}"#;
     assert!(update("PASSIVE_UPDATE_V1", empty).is_none());
+    assert!(update("VOICE_STATE_UPDATE", joined).is_some());
+    assert!(update("GUILD_DELETE", r#"{"id":"11"}"#).is_some());
+    assert!(update("GUILD_DELETE", r#"{"id":"10"}"#).is_none());
+    let guild = r#"{"id":"10","voice_states":[{"user_id":"1","channel_id":"21"}]}"#;
+    assert!(update("GUILD_CREATE", guild).is_some());
+    assert!(update("GUILD_DELETE", r#"{"id":"10"}"#).is_none());
     let dm = r#"{"user_id":"1","channel_id":"30"}"#;
     assert!(update("VOICE_STATE_UPDATE", dm).is_some());
     assert!(update("PASSIVE_UPDATE_V1", empty).is_some());
+    assert!(update("GUILD_DELETE", r#"{"id":"10"}"#).is_some());
     state::reset();
 }
 
