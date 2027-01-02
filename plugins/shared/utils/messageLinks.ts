@@ -1,5 +1,34 @@
+import { refreshMessageAccessories } from "@api/MessageAccessories";
 import { ChannelStore, PermissionStore } from "@api/Stores";
 import { PermissionsBits } from "@utils/constants";
+
+interface LinkTarget {
+    channelId: string;
+    guildId?: string;
+    sources: Set<string>;
+}
+
+export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
+    function refresh({ id }: { id: string }, event: string) {
+        if (!id) return;
+        const sources = new Set<string>();
+        for (const [key, target] of targets) {
+            if (target.channelId !== id && target.guildId !== id) continue;
+            if (event.endsWith("_DELETE")) targets.delete(key);
+            for (const source of target.sources) sources.add(source);
+        }
+        for (const source of sources) refreshMessageAccessories(source);
+    }
+
+    return {
+        CHANNEL_UPDATE: refresh,
+        CHANNEL_DELETE: refresh,
+        THREAD_UPDATE: refresh,
+        THREAD_DELETE: refresh,
+        GUILD_UPDATE: refresh,
+        GUILD_DELETE: refresh,
+    };
+}
 
 export function linkedChannel(channelId: string) {
     const channel = ChannelStore.getChannel(channelId);

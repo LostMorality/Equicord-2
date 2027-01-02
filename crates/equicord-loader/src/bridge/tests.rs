@@ -15229,6 +15229,77 @@ fn message_link_tooltips_retry_server_errors_and_follow_compact_mode() {
 }
 
 #[test]
+fn linked_tooltips_disappear_when_the_source_channel_is_deleted() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":3}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"100000000000000010","id":"100000000000000101","author":{"id":"1","username":"nobody"},"content":"Note"}"#,
+    );
+    rig.builtin("MessageLinkTooltip");
+    let view = rig.message_accessory(
+        "MessageLinkTooltip",
+        11,
+        12,
+        json!({"author":{"id":"848339671629299742"},"content":"https://discord.com/channels/@me/100000000000000010/100000000000000101"}),
+    );
+    assert!(view["children"][0]["tooltip"].as_str().unwrap().contains("Note"));
+    let delete = r#"{"id":"100000000000000010"}"#;
+    state::ingest("CHANNEL_DELETE", delete);
+    rig.after("CHANNEL_DELETE", delete);
+    let render = || {
+        let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
+        crate::plugin_api::message_accessories::resolve(11, 12, entries, || None)
+    };
+    render();
+    rig.pump();
+    assert!(render().into_iter().all(|child| child.entry.is_none()));
+    state::reset();
+}
+
+#[test]
+fn linked_previews_follow_channel_renames_and_disappear_on_deletion() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":3,"name":"Old"}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"100000000000000010","id":"100000000000000101","author":{"id":"1","username":"nobody"},"content":"Note"}"#,
+    );
+    rig.builtin("MessageLinkEmbeds");
+    let view = rig.message_accessory(
+        "MessageLinkEmbeds",
+        11,
+        12,
+        json!({"author":{"id":"848339671629299742"},"content":"https://discord.com/channels/@me/100000000000000010/100000000000000101"}),
+    );
+    assert!(view.to_string().contains("Group DM - Old"));
+    let render = || {
+        let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
+        crate::plugin_api::message_accessories::resolve(11, 12, entries, || None)
+    };
+    let rename = r#"{"id":"100000000000000010","name":"New"}"#;
+    state::ingest("CHANNEL_UPDATE", rename);
+    rig.after("CHANNEL_UPDATE", rename);
+    render();
+    rig.pump();
+    let entry = render().into_iter().find_map(|child| child.entry).unwrap();
+    assert!(entry.meta["node"].to_string().contains("Group DM - New"));
+    let delete = r#"{"id":"100000000000000010"}"#;
+    state::ingest("CHANNEL_DELETE", delete);
+    rig.after("CHANNEL_DELETE", delete);
+    render();
+    rig.pump();
+    assert!(render().into_iter().all(|child| child.entry.is_none()));
+    state::reset();
+}
+
+#[test]
 fn linked_previews_show_the_source_channels_icon_in_both_modes() {
     use crate::api::state;
 

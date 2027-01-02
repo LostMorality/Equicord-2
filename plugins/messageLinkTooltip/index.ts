@@ -3,12 +3,13 @@ import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory 
 import { RestAPI } from "@api/RestAPI";
 import { MessageStore, RelationshipStore } from "@api/Stores";
 import { messagePreview } from "@utils/inlineMarkdown";
-import { linkedChannel, messageLinks } from "@utils/messageLinks";
+import { linkedChannel, linkedChannelEvents, messageLinks } from "@utils/messageLinks";
 import { Devs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
 
 interface Target {
     channelId: string;
+    guildId?: string;
     sources: Set<string>;
     pending?: boolean;
     preview?: Record<string, any>;
@@ -90,13 +91,14 @@ definePlugin({
                 if (tooltip) children.push({ type: "icon", size: 15, color: "muted", tooltip, icon: "icons/Chat.svg" });
             }
             for (const [id, channel] of links) {
-                if (channel !== channelId && !linkedChannel(channel)) continue;
+                const source = channel !== channelId ? linkedChannel(channel) : undefined;
+                if (channel !== channelId && !source) continue;
                 const reference = id === ref?.message_id && channel === (ref.channel_id ?? channelId);
                 const attached = reference && (forward ? message.message_snapshots?.[0]?.message : message.referenced_message);
                 let target = targets.get(id);
                 if (!target || target.channelId !== channel) {
                     if (targets.size >= 300) targets.delete(targets.keys().next().value!);
-                    target = { channelId: channel, sources: new Set() };
+                    target = { channelId: channel, guildId: source?.guild_id, sources: new Set() };
                     targets.set(id, target);
                 }
                 if (target.sources.size >= 300) target.sources.delete(target.sources.values().next().value!);
@@ -120,6 +122,7 @@ definePlugin({
     },
 
     gateway: {
+        ...linkedChannelEvents(targets),
         READY() {
             targets.clear();
         },

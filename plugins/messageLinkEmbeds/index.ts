@@ -5,7 +5,7 @@ import { ChannelStore, GuildStore, MessageStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import { componentPreview, messageMarkdown } from "@utils/inlineMarkdown";
 import { avatarUrlFor } from "@utils/mentionAccessory";
-import { linkedChannel, messageLinks } from "@utils/messageLinks";
+import { linkedChannel, linkedChannelEvents, messageLinks } from "@utils/messageLinks";
 import { openChannel } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -401,6 +401,7 @@ definePlugin({
     },
 
     gateway: {
+        ...linkedChannelEvents(messageCache),
         READY: clearCache,
         MESSAGE_UPDATE(data) {
             invalidate(data.channel_id, data.id);
