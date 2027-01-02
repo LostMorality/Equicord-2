@@ -34743,6 +34743,14 @@ fn call_timer_uses_the_voice_guild_color_and_exact_join_time() {
     }
     rig.builtin("CallTimer");
     let green = styles::parse_css_color("#00ff00").unwrap().0;
+    let participant = Row::Voice { user: 10 };
+    let voice_rows = r#"{"rows":[{"type":"voice","guildId":"","userId":"10","channelId":"","isOwner":false}]}"#;
+    for_row(participant);
+    rig.after("equicord:member-decorators", voice_rows);
+    let timers = for_row(participant);
+    assert_eq!(timers.len(), 1);
+    assert_eq!(timers[0].text.as_deref(), Some("01:01"));
+    assert_eq!(timers[0].color, green);
     for guild in [55, 66] {
         let row = Row::Member {
             guild,
@@ -34775,6 +34783,8 @@ fn call_timer_uses_the_voice_guild_color_and_exact_join_time() {
     );
     rig.after("equicord:member-decorators", rows);
     assert!(for_row(row).is_empty());
+    rig.after("equicord:member-decorators", voice_rows);
+    assert!(for_row(participant).is_empty());
     state::ingest(
         "PASSIVE_UPDATE_V1",
         &json!({

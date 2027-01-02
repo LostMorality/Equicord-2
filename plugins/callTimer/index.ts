@@ -133,6 +133,36 @@ function refreshTimers() {
     }
 }
 
+function renderTimer({ type, user, guildId }: Equicord.DecoratorProps) {
+    if (!settings.store.allCallTimers || !user?.id) return null;
+    if (!settings.store.trackSelf && user.id === UserStore.getCurrentUser()?.id) return null;
+    const voice = visibleSession(user.id);
+    if (!voice) return null;
+    const { state, start, exact } = voice;
+    const text = duration(start, settings.store.showSeconds);
+    rendered.set(user.id, { start, text });
+    const tooltip = (exact ? "In voice for " : "In voice for at least ") + text;
+    if (!settings.store.showWithoutHover) return { icon: "icons/Clock.svg", tooltip };
+    if (type === "voice") guildId = state.guild_id;
+    let color: string | undefined;
+    if (settings.store.showRoleColor && guildId && state.guild_id === guildId) {
+        const guild = GuildStore.getGuild(guildId);
+        const current = memberRoles.get(guildId + ":" + user.id);
+        const ids = current === undefined
+            ? state.member?.roles ?? guild?.members?.find((m: any) => (m.user?.id ?? m.user_id) === user.id)?.roles
+            : current;
+        let position = -1;
+        for (const role of guild?.roles ?? []) {
+            if (role.id === guildId || !ids?.includes(role.id) || role.position <= position) continue;
+            const rgb = role.colors?.primary_color || role.color;
+            if (!Number.isInteger(rgb) || rgb <= 0 || rgb > 0xffffff) continue;
+            position = role.position;
+            color = "#" + rgb.toString(16).padStart(6, "0");
+        }
+    }
+    return { text, tooltip, color };
+}
+
 definePlugin({
     name: "CallTimer",
     description: "Add call timers for all users in voice channels and in the connection status.",
@@ -184,34 +214,8 @@ definePlugin({
             refreshMemberListDecorators(user_id);
         },
     },
-    renderMemberListDecorator({ user, guildId }) {
-        if (!settings.store.allCallTimers || !user?.id) return null;
-        if (!settings.store.trackSelf && user.id === UserStore.getCurrentUser()?.id) return null;
-        const voice = visibleSession(user.id);
-        if (!voice) return null;
-        const { state, start, exact } = voice;
-        const text = duration(start, settings.store.showSeconds);
-        rendered.set(user.id, { start, text });
-        const tooltip = (exact ? "In voice for " : "In voice for at least ") + text;
-        if (!settings.store.showWithoutHover) return { icon: "icons/Clock.svg", tooltip };
-        let color: string | undefined;
-        if (settings.store.showRoleColor && guildId && state.guild_id === guildId) {
-            const guild = GuildStore.getGuild(guildId);
-            const current = memberRoles.get(guildId + ":" + user.id);
-            const ids = current === undefined
-                ? state.member?.roles ?? guild?.members?.find((m: any) => (m.user?.id ?? m.user_id) === user.id)?.roles
-                : current;
-            let position = -1;
-            for (const role of guild?.roles ?? []) {
-                if (role.id === guildId || !ids?.includes(role.id) || role.position <= position) continue;
-                const rgb = role.colors?.primary_color || role.color;
-                if (!Number.isInteger(rgb) || rgb <= 0 || rgb > 0xffffff) continue;
-                position = role.position;
-                color = "#" + rgb.toString(16).padStart(6, "0");
-            }
-        }
-        return { text, tooltip, color };
-    },
+    renderMemberListDecorator: renderTimer,
+    renderVoiceUserDecorator: renderTimer,
     renderProfileSection: {
         render({ userId }) {
             if (!settings.store.showInHoverCard) return null;
