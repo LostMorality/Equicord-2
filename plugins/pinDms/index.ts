@@ -178,7 +178,8 @@ function categoryColor(color = DEFAULT_COLOR): string {
     return `#${color.toString(16).padStart(6, "0")}`;
 }
 
-function refreshPinnedChannel({ id }: { id: string }) {
+function refreshPinnedChannel({ id, channel_id }: { id?: string; channel_id?: string }) {
+    id ??= channel_id;
     if (!id || !isPinned(id)) return;
     refreshMemberListDecorators();
     if (panelOwner) renderPins();
@@ -480,6 +481,13 @@ definePlugin({
         },
         CHANNEL_CREATE: refreshPinnedChannel,
         CHANNEL_UPDATE: refreshPinnedChannel,
+        CHANNEL_RECIPIENT_ADD: refreshPinnedChannel,
+        CHANNEL_RECIPIENT_REMOVE: refreshPinnedChannel,
+        READY_SUPPLEMENTAL({ lazy_private_channels }) {
+            if (!lazy_private_channels?.length) return;
+            refreshMemberListDecorators();
+            if (panelOwner) renderPins();
+        },
         CHANNEL_DELETE({ id }) {
             latest.delete(id);
             refreshPinnedChannel({ id });

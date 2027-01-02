@@ -73,6 +73,26 @@ function refreshFooters({ id, channel_id }: { id?: string; channel_id?: string }
     }
 }
 
+function refreshMatchingFooters(changed: Set<string>) {
+    if (!changed.size) return;
+    for (const [messageId, ids] of footers) {
+        for (const id of ids) {
+            if (!changed.has(id)) continue;
+            refreshMessageAccessories(messageId);
+            break;
+        }
+    }
+}
+
+const members = memberEvents((_, batch) => {
+    if (!footers.size) return;
+    const users = new Set<string>();
+    for (const member of batch) {
+        if (member?.user?.id) users.add(member.user.id);
+    }
+    refreshMatchingFooters(users);
+});
+
 function localDay(date: Date) {
     return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
 }
@@ -278,21 +298,16 @@ definePlugin({
         CHANNEL_RECIPIENT_ADD: refreshFooters,
         CHANNEL_RECIPIENT_REMOVE: refreshFooters,
         USER_UPDATE: refreshFooters,
-        ...memberEvents((_, members) => {
-            if (!footers.size) return;
-            const users = new Set<string>();
-            for (const member of members) {
-                if (member?.user?.id) users.add(member.user.id);
+        ...members,
+        READY_SUPPLEMENTAL(data) {
+            members.READY_SUPPLEMENTAL(data);
+            if (!footers.size || !Array.isArray(data.lazy_private_channels)) return;
+            const channels = new Set<string>();
+            for (const channel of data.lazy_private_channels) {
+                if (channel?.id) channels.add(channel.id);
             }
-            if (!users.size) return;
-            for (const [messageId, ids] of footers) {
-                for (const id of ids) {
-                    if (!users.has(id)) continue;
-                    refreshMessageAccessories(messageId);
-                    break;
-                }
-            }
-        }),
+            refreshMatchingFooters(channels);
+        },
         THREAD_CREATE: refreshFooters,
         THREAD_UPDATE: refreshFooters,
         THREAD_DELETE: refreshFooters,

@@ -17661,6 +17661,20 @@ fn better_forwards_shows_private_channel_icons_and_names() {
     rig.pump();
     let entry = render(6).into_iter().find_map(|child| child.entry).unwrap();
     assert_eq!(entry.meta["node"]["children"][0]["children"][1]["text"], "New Club");
+    let dm = rig.message_accessory(
+        "BetterForwards",
+        2,
+        7,
+        json!({"message_reference":{"type":1,"channel_id":"25","message_id":"1200000000000000000"}}),
+    );
+    assert_eq!(dm["children"][0]["children"][1]["text"], "Unknown User");
+    let late = r#"{"lazy_private_channels":[{"id":"25","type":1,"recipient_ids":["8"]}]}"#;
+    state::ingest("READY_SUPPLEMENTAL", late);
+    rig.after("READY_SUPPLEMENTAL", late);
+    render(7);
+    rig.pump();
+    let entry = render(7).into_iter().find_map(|child| child.entry).unwrap();
+    assert_eq!(entry.meta["node"]["children"][0]["children"][1]["text"], "Av");
     for (kind, icon) in [(2, "VoiceNormal"), (5, "Announcements"), (11, "Thread"), (15, "Forum")] {
         let channel = json!({"id":"24","guild_id":"100","name":"events","type":kind});
         state::ingest("CHANNEL_CREATE", &channel.to_string());
@@ -25990,7 +26004,7 @@ fn pin_dms_keeps_the_selected_conversation_in_a_collapsed_category() {
     settings_model::put(
         key,
         json!({"848339671629299742":[{"id":"one","name":"Group","collapsed":true,
-            "channels":["600000000000000001","600000000000000002"]}]}),
+            "channels":["600000000000000001","600000000000000002","600000000000000003"]}]}),
     );
     extensions::record_active_channel(600000000000000001);
     rig.builtin("PinDMs");
@@ -26009,6 +26023,29 @@ fn pin_dms_keeps_the_selected_conversation_in_a_collapsed_category() {
     extensions::record_active_channel(600000000000000002);
     rig.after("equicord:channel-select", r#"{"channelId":"600000000000000002"}"#);
     check("Second");
+    extensions::record_active_channel(600000000000000003);
+    rig.after("equicord:channel-select", r#"{"channelId":"600000000000000003"}"#);
+    for (event, data, label) in [
+        (
+            "READY_SUPPLEMENTAL",
+            r#"{"lazy_private_channels":[{"id":"600000000000000003","type":3,"recipients":[{"id":"1","username":"nobody"}]}]}"#,
+            "nobody",
+        ),
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            r#"{"channel_id":"600000000000000003","user":{"id":"848339671629299742","username":"thororen"}}"#,
+            "nobody, thororen",
+        ),
+        (
+            "CHANNEL_RECIPIENT_REMOVE",
+            r#"{"channel_id":"600000000000000003","user":{"id":"1"}}"#,
+            "thororen",
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        check(label);
+    }
     extensions::clear_active_channel();
     rig.disable("PinDMs");
     settings_model::remove(key);
