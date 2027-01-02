@@ -10798,6 +10798,35 @@ fn clean_channel_name_cleans_named_group_dms_at_startup_and_forgets_cleared_name
 }
 
 #[test]
+fn clean_channel_name_keeps_voice_and_category_spaces_on_partial_renames() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("CleanChannelName");
+    for (id, kind, expected) in [
+        ("11", 2, "voice room"),
+        ("12", 4, "voice room"),
+        ("13", 0, "voice-room"),
+    ] {
+        state::ingest(
+            "CHANNEL_CREATE",
+            &json!({"id":id,"guild_id":"100","type":kind,"name":"plain"}).to_string(),
+        );
+        let rename = json!({"id":id,"name":"voice|room"});
+        let Some(Verdict::Replace(out)) = rig.before("CHANNEL_UPDATE", &rename.to_string()) else {
+            panic!("expected a cleaned name");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&out).unwrap(),
+            json!({"id":id,"name":expected})
+        );
+    }
+    rig.disable("CleanChannelName");
+    state::reset();
+}
+
+#[test]
 fn clean_channel_name_restores_only_the_matching_editor_copy() {
     let mut rig = Rig::new();
     let event = "equicord:channel-settings-name";

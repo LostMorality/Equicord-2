@@ -91,7 +91,8 @@ function cleanChannel(ch: any, ignored: Set<string>, guildId?: string, update = 
         if (metadata && ch.thread_metadata) previous.payload.thread_metadata = { ...metadata, ...ch.thread_metadata };
     }
     if (typeof ch.name !== "string") return false;
-    const payload = previous ? previous.payload : { ...ch };
+    const cached = update && !previous && ch.type == null ? ChannelStore.getChannel(ch.id) : undefined;
+    const payload = previous ? previous.payload : { ...cached, ...ch };
     if (guildId && !payload.guild_id) payload.guild_id = guildId;
     const cleaned = computeClean(ch.name, Number(payload.type) || 0);
     if (cleaned === ch.name) {
