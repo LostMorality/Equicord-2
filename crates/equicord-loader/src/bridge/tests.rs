@@ -9850,6 +9850,7 @@ fn better_sessions_dismisses_new_without_saving_a_discarded_name() {
     let mut rig = Rig::new();
     const NAME: &str = "BetterSessions";
     settings_model::set("plugins.BetterSessions.enabled", true);
+    settings_model::set("plugins.BetterSessions.backgroundCheck", true);
     let (_, code) = BUILTIN
         .iter()
         .find(|(_, code)| code.starts_with("// @name BetterSessions\n"))
@@ -9874,16 +9875,15 @@ fn better_sessions_dismisses_new_without_saving_a_discarded_name() {
                     set: async (key, value) => equicord.storage.set(key, value)
                 },
                 RestAPI: { get: async () => ({ ok: true, body: { user_sessions: [
-                    { id_hash: "first", client_info: { os: "Linux", platform: "Firefox" } }
+                    { id_hash: "first", client_info: { os: "Linux", platform: "Firefox" } },
+                    ...(count ? [{ id_hash: "third", client_info: { os: "Android", platform: "Chrome" } }] : [])
                 ] } }) },
                 ui: { ...equicord.ui, modals: { ...equicord.ui.modals, open(options) {
                     const index = ++count;
                     equicord.storage.set("row" + index, options.body.children[0].children[0].children[1]);
-                    Promise.resolve().then(() => {
-                        options.onAction("name-0", "  Work  ");
-                        if (index === 1) options.onClose();
-                        else options.onAction("save");
-                    });
+                    options.onAction("name-0", "  Work  ");
+                    if (index === 1) equicord.gateway.on("test:close", options.onClose);
+                    else Promise.resolve().then(() => options.onAction("save"));
                     return { native: true, close() {} };
                 } } }
             };
@@ -9900,16 +9900,28 @@ fn better_sessions_dismisses_new_without_saving_a_discarded_name() {
     for (index, title, saved) in [(1, "Desk* · NEW", "Desk"), (2, "Desk*", "Work")] {
         rig.ui_action(NAME, "", "devices", None);
         rig.pump();
+        if index == 1 {
+            rig.engine.fire_all_timers();
+            rig.pump();
+            assert_eq!(
+                rig.storage(NAME)["BetterSessions_savedSessions_100"]["third"]["isNew"],
+                true
+            );
+            rig.after("test:close", "{}");
+            rig.pump();
+        }
         let data = rig.storage(NAME);
         let row = &data[format!("row{index}")];
         assert_eq!(row["text"], title, "{data}");
         assert_eq!(row["tooltip"], "Linux · Firefox");
         assert!(data["BetterSessions_savedSessions_100"].get("second").is_none());
+        assert_eq!(data["BetterSessions_savedSessions_100"]["third"]["isNew"], false);
         assert_eq!(
             data["BetterSessions_savedSessions_100"]["first"],
             json!({"name":saved,"isNew":false})
         );
     }
+    settings_model::set("plugins.BetterSessions.backgroundCheck", false);
     rig.disable(NAME);
 }
 
