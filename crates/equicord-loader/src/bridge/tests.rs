@@ -7551,7 +7551,7 @@ fn no_blocked_messages_keeps_an_explicit_ignored_user_preference() {
 }
 
 #[test]
-fn no_blocked_messages_checks_the_current_text_of_a_reply_target() {
+fn no_blocked_messages_uses_the_attached_reply_target_before_the_cache() {
     use crate::api::state;
 
     let mut rig = Rig::new();
@@ -7562,19 +7562,48 @@ fn no_blocked_messages_checks_the_current_text_of_a_reply_target() {
     rig.builtin("NoBlockedMessages");
     let original = json!({"id":"90","channel_id":"10","author":{"id":"1"},"content":"before"});
     state::ingest("MESSAGE_CREATE", &original.to_string());
-    let reply = json!({
+    let mut reply = json!({
         "id":"91","channel_id":"10","author":{"id":"848339671629299742"},
-        "message_reference":{"message_id":"90","channel_id":"10"},"referenced_message":original
-    })
-    .to_string();
+        "message_reference":{"message_id":"90","channel_id":"10"}
+    });
+    let cached = reply.to_string();
+    reply["referenced_message"] = original;
+    let attached = reply.to_string();
     for (content, hidden) in [("spoiler", true), ("after", false)] {
         let update = json!({"id":"90","channel_id":"10","content":content});
         state::ingest("MESSAGE_UPDATE", &update.to_string());
         assert_eq!(
-            matches!(rig.before("MESSAGE_CREATE", &reply), Some(Verdict::Drop)),
+            matches!(rig.before("MESSAGE_CREATE", &cached), Some(Verdict::Drop)),
             hidden
         );
+        assert!(matches!(rig.before("MESSAGE_CREATE", &attached), Some(Verdict::Pass)));
     }
+    reply["referenced_message"]["content"] = json!("spoiler");
+    assert!(matches!(
+        rig.before("MESSAGE_CREATE", &reply.to_string()),
+        Some(Verdict::Drop)
+    ));
+    state::reset();
+}
+
+#[test]
+fn no_blocked_messages_checks_bot_commands_in_the_cache_with_reply_filtering_off() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    settings_model::set("plugins.NoBlockedMessages.hideBlockedUserReplies", false);
+    rig.builtin("NoBlockedMessages");
+    rig.after("READY", r#"{"relationships":[{"id":"1","type":2}]}"#);
+    let command = json!({"id":"90","channel_id":"10","author":{"id":"1"}});
+    let reply = json!({
+        "id":"91","channel_id":"10","author":{"id":"2","bot":true},
+        "message_reference":{"message_id":"90","channel_id":"10"},"referenced_message":command
+    })
+    .to_string();
+    assert!(matches!(rig.before("MESSAGE_CREATE", &reply), Some(Verdict::Pass)));
+    state::ingest("MESSAGE_CREATE", &command.to_string());
+    assert!(matches!(rig.before("MESSAGE_CREATE", &reply), Some(Verdict::Drop)));
     state::reset();
 }
 

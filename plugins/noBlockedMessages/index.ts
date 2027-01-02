@@ -108,12 +108,12 @@ function resolveAuthorId(msg: Record<string, any>): string | undefined {
     return undefined;
 }
 
-function referencedMessage(msg: Record<string, any>) {
+function cachedReference(msg: Record<string, any>) {
     const ref = msg.messageReference ?? msg.message_reference;
-    if (typeof ref?.message_id !== "string" || (msg.type === 21 && msg.referenced_message)) return msg.referenced_message;
+    if (typeof ref?.message_id !== "string") return;
     const channel = ref.channel_id ?? msg.channel_id;
     const stored = typeof channel === "string" ? MessageStore.getMessage(channel, ref.message_id) : undefined;
-    if (stored || msg.referenced_message) return stored ?? msg.referenced_message;
+    if (stored) return stored;
     const id = messageAuthors.get(ref.message_id);
     if (id) return { author: { id } };
 }
@@ -122,10 +122,7 @@ function evaluateMessage(msg: Record<string, any>, includeKeywords: boolean): { 
     const authorId = resolveAuthorId(msg);
     const interactionUserId: string | undefined = msg.interaction?.user?.id ?? msg.interaction_metadata?.user?.id;
 
-    let prefixCmdAuthorId: string | undefined;
-    if (msg.author?.bot && (msg.messageReference ?? msg.message_reference)?.message_id) {
-        prefixCmdAuthorId = referencedMessage(msg)?.author?.id;
-    }
+    const prefixCmdAuthorId = msg.author?.bot ? cachedReference(msg)?.author?.id : undefined;
 
     const keywords = Settings.plugins.BlockKeywords;
     const blockedContent = includeKeywords && keywords?.enabled && keywords.ignoreBlockedMessages !== false
@@ -149,7 +146,7 @@ function shouldHideMessage(msg: Record<string, any>, isNewMessage: boolean, incl
 
     // Thread starter message (type 21): attribute to the actual referenced starter message if available
     if (msg.type === 21) {
-        const starter = referencedMessage(msg);
+        const starter = msg.referenced_message ?? cachedReference(msg);
         if (starter && typeof starter === "object") {
             const starterEval = evaluateMessage(starter, includeKeywords);
             return starterEval.suppressed && (starterEval.hide || (isNewMessage && settings.store.disableNotifications));
@@ -162,7 +159,7 @@ function shouldHideMessage(msg: Record<string, any>, isNewMessage: boolean, incl
     }
 
     if (settings.store.hideBlockedUserReplies) {
-        const refMsg = referencedMessage(msg);
+        const refMsg = msg.referenced_message ?? cachedReference(msg);
         if (refMsg && typeof refMsg === "object") {
             const refEval = evaluateMessage(refMsg, includeKeywords);
             if (refEval.suppressed) {
