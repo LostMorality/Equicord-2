@@ -23932,6 +23932,49 @@ fn pin_dms_moves_between_open_conversations_without_moving_closed_pins() {
 }
 
 #[test]
+fn pin_dms_keeps_the_selected_conversation_in_a_collapsed_category() {
+    use crate::api::state;
+    use crate::plugin_api::extensions;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"private_channels":[
+            {"id":"600000000000000001","type":3,"name":"First"},
+            {"id":"600000000000000002","type":3,"name":"Second"}
+        ]}"#,
+    );
+    let key = "plugins.PinDMs.userBasedCategoryList";
+    settings_model::put(
+        key,
+        json!({"848339671629299742":[{"id":"one","name":"Group","collapsed":true,
+            "channels":["600000000000000001","600000000000000002"]}]}),
+    );
+    extensions::record_active_channel(600000000000000001);
+    rig.builtin("PinDMs");
+    rig.pump();
+    rig.click("header_bar", "PinDMs", "pin-dms", json!({}));
+    let check = |label: &str| {
+        let button = extensions::all_entries()
+            .into_iter()
+            .find(|entry| entry.owner == "PinDMs" && entry.slot == "header_bar")
+            .unwrap();
+        let rows = &button.meta["popout"]["children"];
+        assert_eq!(rows[1]["label"], label);
+        assert_eq!(rows.as_array().unwrap().len(), 3);
+    };
+    check("First");
+    extensions::record_active_channel(600000000000000002);
+    rig.after("equicord:channel-select", r#"{"channelId":"600000000000000002"}"#);
+    check("Second");
+    extensions::clear_active_channel();
+    rig.disable("PinDMs");
+    settings_model::remove(key);
+    state::reset();
+}
+
+#[test]
 fn pin_dms_groups_private_channels_and_keeps_category_changes_per_user() {
     use crate::api::state;
     use crate::plugin_api::member_list_decorators::{Row, for_row};

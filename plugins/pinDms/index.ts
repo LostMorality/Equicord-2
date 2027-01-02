@@ -3,7 +3,7 @@ import * as DataStore from "@api/DataStore";
 import { addHeaderBarButton, updateHeaderBarButton } from "@api/HeaderBar";
 import { refreshMemberListDecorators } from "@api/MemberListDecorators";
 import { definePluginSettings } from "@api/Settings";
-import { ChannelStore, UserStore } from "@api/Stores";
+import { ChannelStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import { confirmAction, openModal } from "@utils/modal";
 import { openChannel } from "@utils/native";
@@ -193,6 +193,7 @@ function renderPins(): void {
     }
     const children: Equicord.UiNode[] = [];
     const categories = getCategories();
+    const selected = SelectedChannelStore.getChannelId();
     for (const [index, category] of categories.entries()) {
         const { id, name, color, collapsed } = category;
         const actions: Equicord.UiNode[] = [
@@ -209,8 +210,8 @@ function renderPins(): void {
         children.push({
             type: "row", gap: 4, align: "center", wrap: true, children: actions,
         });
-        if (collapsed) continue;
         const channels = category.channels.flatMap(channelId => {
+            if (collapsed && channelId !== selected) return [];
             const channel = ChannelStore.getChannel(channelId);
             if (channel?.type !== 1 && channel?.type !== 3) return [];
             const cached = String(channel.last_message_id ?? "0").padStart(20, "0");
@@ -473,6 +474,9 @@ definePlugin({
             if (next <= (latest.get(channel_id) ?? "")) return;
             latest.set(channel_id, next);
             if (panelOwner && settings.store.pinOrder !== PinOrder.Custom) renderPins();
+        },
+        "equicord:channel-select"() {
+            if (panelOwner) renderPins();
         },
         CHANNEL_CREATE: refreshPinnedChannel,
         CHANNEL_UPDATE: refreshPinnedChannel,
