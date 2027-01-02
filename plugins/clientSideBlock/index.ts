@@ -359,8 +359,8 @@ definePlugin({
             const guildId = typeof data.guild_id === "string" ? data.guild_id : undefined;
             if (isGuildDisabled(guildId)) return;
             let changed = false;
-            for (const op of data.ops) {
-                if (!op || typeof op !== "object") continue;
+            data.ops = data.ops.filter((op: any) => {
+                if (!op || typeof op !== "object") return true;
                 if (Array.isArray(op.items)) {
                     const res = filterMemberListItems(op.items, guildId);
                     if (res.changed) {
@@ -370,12 +370,14 @@ definePlugin({
                 } else if (op.item?.member) {
                     const uid = op.item.member?.user?.id ?? op.item.member?.user_id;
                     if (uid && isLocallyBlocked(String(uid), guildId)) {
+                        changed = true;
+                        if (op.op === "INSERT") return false;
                         op.op = "DELETE";
                         delete op.item;
-                        changed = true;
                     }
                 }
-            }
+                return true;
+            });
             if (changed) return data;
         },
         CHANNEL_CREATE(ch: Record<string, any>) {

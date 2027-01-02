@@ -6963,6 +6963,26 @@ fn blur_nsfw_uses_the_destination_thread_for_forwarded_media() {
 }
 
 #[test]
+fn client_side_block_skips_blocked_inserts_without_deleting_the_next_member() {
+    let mut rig = Rig::new();
+    let users = "plugins.ClientSideBlock.usersToBlock";
+    settings_model::put(users, json!("1"));
+    rig.builtin("ClientSideBlock");
+    let data = json!({"guild_id":"11","ops":[
+        {"op":"INSERT","index":8,"item":{"member":{"user":{"id":"1"}}}},
+        {"op":"UPDATE","index":4,"item":{"member":{"user":{"id":"1"}}}},
+        {"op":"INSERT","index":2,"item":{"member":{"user":{"id":"848339671629299742"}}}}
+    ]});
+    let Some(Verdict::Replace(out)) = rig.before("GUILD_MEMBER_LIST_UPDATE", &data.to_string()) else {
+        panic!("missing filtered member list");
+    };
+    let filtered: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(filtered["ops"], json!([{"op":"DELETE","index":4}, data["ops"][2]]));
+    rig.disable("ClientSideBlock");
+    settings_model::remove(users);
+}
+
+#[test]
 fn client_side_block_filters_passive_members_and_voice_states_by_guild() {
     let mut rig = Rig::new();
     let users = "plugins.ClientSideBlock.usersToBlock";
