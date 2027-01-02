@@ -4,6 +4,7 @@ import { definePluginSettings, Settings } from "@api/Settings";
 import { ChannelStore, GuildStore, MessageStore, PermissionStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { containsBlockedKeywords } from "@utils/blockedKeywords";
 import { Devs, PermissionsBits } from "@utils/constants";
+import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
 import { openModal } from "@utils/modal";
 import { getDebugInfo, showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -95,10 +96,11 @@ function onKeyDown(event: KeyboardEvent) {
         const prefs = Settings.plugins.NoReplyMention;
         const users = String(prefs.userList ?? "").split(/[\s,]+/);
         const roles = String(prefs.roleList ?? "").split(/[\s,]+/);
-        const member = channel.guild_id && roles.some(Boolean) && GuildStore.getGuild(channel.guild_id)?.members?.find(
+        const current = memberRoles.get(channel.guild_id + ":" + next.author.id);
+        const member = current === undefined && channel.guild_id && roles.some(Boolean) && GuildStore.getGuild(channel.guild_id)?.members?.find(
             (m: any) => (m.user?.id ?? m.user_id) === next.author.id
         );
-        const assigned = member?.roles ?? next.member?.roles;
+        const assigned = current === undefined ? member?.roles ?? next.member?.roles : current;
         const listed = users.includes(next.author.id) || Boolean(channel.guild_id && assigned?.some((id: string) => roles.includes(id)));
         mention = (prefs.shouldPingListed ?? true) === listed;
     }
@@ -180,11 +182,16 @@ definePlugin({
     },
     stop() {
         removeKeyListener("keydown", onKeyDown);
+        memberRoles.clear();
         close();
     },
     gateway: {
+        ...memberRoleEvents(),
         "equicord:channel-select": close,
-        READY: close,
+        READY() {
+            memberRoles.clear();
+            close();
+        },
         MESSAGE_DELETE({ id }: { id: string }) {
             if (id === target?.id) close();
         },

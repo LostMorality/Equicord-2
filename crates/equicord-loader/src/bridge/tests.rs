@@ -9340,6 +9340,26 @@ fn no_reply_mention_sets_pending_defaults() {
     assert_eq!(reply_to(&mut rig, "m4", false), true);
     rig.after("MESSAGE_UPDATE", r#"{"id":"m4","member":{"roles":[]}}"#);
     assert_eq!(reply_to(&mut rig, "m4", false), false);
+    rig.after(
+        "PASSIVE_UPDATE_V1",
+        r#"{"guild_id":"g1","members":[{"user_id":"500","roles":["900"]}]}"#,
+    );
+    assert_eq!(reply_to(&mut rig, "m4", false), true);
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"g1","updated_members":[{"user_id":"500","roles":[]}]}"#,
+    );
+    assert_eq!(reply_to(&mut rig, "m4", false), false);
+    rig.after(
+        "VOICE_STATE_UPDATE",
+        r#"{"guild_id":"g1","user_id":"500","member":{"roles":["900"]}}"#,
+    );
+    assert_eq!(reply_to(&mut rig, "m4", false), true);
+    rig.after(
+        "READY_SUPPLEMENTAL",
+        r#"{"guilds":[{"id":"g1"}],"merged_members":[[{"user_id":"500","roles":[]}]]}"#,
+    );
+    assert_eq!(reply_to(&mut rig, "m4", false), false);
     crate::api::state::ingest(
         "MESSAGE_CREATE",
         r#"{"channel_id":"10","id":"m5","guild_id":"g1","author":{"id":"600"},"member":{"roles":["900"]}}"#,
@@ -29596,6 +29616,28 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
     let saved = rig.storage("QuickReply");
     assert_eq!(saved["reply"]["body"]["content"], "role exception");
     assert_eq!(saved["reply"]["body"]["allowed_mentions"]["replied_user"], false);
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"20","updated_members":[{"user_id":"12","roles":[]}]}"#,
+    );
+    rig.before("equicord:keydown", up);
+    rig.after("test:action", r#"{"action":"draft","value":"role removed"}"#);
+    rig.after("test:action", r#"{"action":"submit"}"#);
+    assert_eq!(
+        rig.storage("QuickReply")["reply"]["body"]["allowed_mentions"]["replied_user"],
+        true
+    );
+    rig.after(
+        "VOICE_STATE_UPDATE",
+        r#"{"guild_id":"20","user_id":"12","member":{"roles":["123456789012345678"]}}"#,
+    );
+    rig.before("equicord:keydown", up);
+    rig.after("test:action", r#"{"action":"draft","value":"role restored"}"#);
+    rig.after("test:action", r#"{"action":"submit"}"#);
+    assert_eq!(
+        rig.storage("QuickReply")["reply"]["body"]["allowed_mentions"]["replied_user"],
+        false
+    );
     rig.before("equicord:keydown", up);
     rig.after("MESSAGE_DELETE_BULK", r#"{"channel_id":"100","ids":["1","2"]}"#);
     assert_eq!(rig.storage("QuickReply")["title"], "closed");
