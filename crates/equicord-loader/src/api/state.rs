@@ -149,7 +149,7 @@ struct ClientState {
     channels: HashMap<String, (Option<String>, Box<str>)>,
     read_states: ReadStates,
     relationships: HashMap<String, (Option<u64>, Box<str>)>,
-    voice_states: HashMap<String, (String, Box<str>)>,
+    voice_states: HashMap<String, CachedVoiceState>,
     presences: HashMap<String, Box<str>>,
     presence_order: VecDeque<String>,
     messages: HashMap<String, VecDeque<CachedMessage>>,
@@ -179,6 +179,12 @@ struct HistoryRead {
 enum ReplyTarget {
     Author(Box<str>),
     Message(Box<str>),
+}
+
+struct CachedVoiceState {
+    channel: String,
+    guild: Option<String>,
+    json: Box<str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -657,7 +663,7 @@ fn record_guild(state: &mut ClientState, guild: &Value, self_member: Option<Valu
         }
     }
     for vs in array_items(&guild["voice_states"]) {
-        record_voice_state(state, vs, Some(gid));
+        record_voice_state(state, vs, Some(gid), &vs["member"]);
     }
     for presence in array_items(&guild["presences"]) {
         record_presence(state, presence);
@@ -788,21 +794,23 @@ pub(crate) fn in_voice() -> bool {
     with_state(|s| s.me_id.as_ref().is_some_and(|id| s.voice_states.contains_key(id))).unwrap_or(false)
 }
 
-fn record_voice_state(state: &mut ClientState, vs: &Value, guild_id: Option<&str>) {
+fn record_voice_state(state: &mut ClientState, vs: &Value, guild_id: Option<&str>, member: &Value) {
     let Some(uid) = vs.get("user_id").and_then(Value::as_str) else {
         return;
     };
-    if let Some(u) = vs.get("member").and_then(|m| m.get("user")) {
+    if let Some(u) = member.get("user") {
         record_user(state, u);
     }
     let channel_id = vs.get("channel_id").and_then(Value::as_str);
     if let Some(cid) = channel_id {
         // A READY snapshot only establishes when we first observed the connection.
-        let observed = state
+        let previous = state
             .voice_states
             .get(uid)
-            .filter(|(channel, _)| channel == cid)
-            .and_then(|(_, raw)| serde_json::from_str::<Value>(raw).ok())
+            .filter(|old| old.channel == cid)
+            .and_then(|old| serde_json::from_str::<Value>(&old.json).ok());
+        let observed = previous
+            .as_ref()
             .and_then(|old| old["observed_since"].as_u64())
             .unwrap_or_else(|| {
                 std::time::SystemTime::now()
@@ -821,32 +829,33 @@ fn record_voice_state(state: &mut ClientState, vs: &Value, guild_id: Option<&str
             "self_video": vs.get("self_video").and_then(Value::as_bool).unwrap_or(false),
             "self_stream": vs.get("self_stream").and_then(Value::as_bool).unwrap_or(false),
         });
-        let previous = state
-            .voice_states
-            .get(uid)
-            .filter(|(channel, _)| channel == cid)
-            .and_then(|(_, raw)| serde_json::from_str::<Value>(raw).ok());
         if let Some(time) = vs["connected_at"]
             .as_u64()
             .or_else(|| previous.as_ref()?["connected_at"].as_u64())
         {
             entry["connected_at"] = time.into();
         }
-        if let Some(gid) = guild_id.or_else(|| vs.get("guild_id").and_then(Value::as_str)) {
+        let guild = guild_id.or_else(|| vs["guild_id"].as_str());
+        if let Some(gid) = guild {
             entry["guild_id"] = Value::String(gid.to_owned());
-            if let Some(nick) = vs["member"]["nick"].as_str() {
+            if let Some(nick) = member["nick"].as_str() {
                 entry["member"] = json!({ "nick": nick });
             }
-            if let Some(roles) = vs["member"]["roles"]
+            if let Some(roles) = member["roles"]
                 .as_array()
                 .or_else(|| previous.as_ref()?["member"]["roles"].as_array())
             {
                 entry["member"]["roles"] = Value::Array(roles.clone());
             }
         }
-        state
-            .voice_states
-            .insert(uid.to_owned(), (cid.to_owned(), compact(&entry)));
+        state.voice_states.insert(
+            uid.to_owned(),
+            CachedVoiceState {
+                channel: cid.to_owned(),
+                guild: guild.map(str::to_owned),
+                json: compact(&entry),
+            },
+        );
     } else {
         state.voice_states.remove(uid);
     }
@@ -1131,7 +1140,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                     record_member_avatar(state, &guild["id"], member, None);
                 }
                 for vs in array_items(&guild["voice_states"]) {
-                    record_voice_state(state, vs, gid);
+                    record_voice_state(state, vs, gid, &vs["member"]);
                 }
             }
         }
@@ -1263,7 +1272,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 state.guild_owners.remove(&id);
                 state.member_avatars.remove(&id);
             }
-            let removed_channels: Vec<String> = state
+            let removed_channels: HashSet<String> = state
                 .channels
                 .iter()
                 .filter(|(_, (gid, _))| gid.as_deref() == Some(id))
@@ -1273,12 +1282,9 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 state.channels.remove(cid);
                 state.remove_channel_messages(cid);
             }
-            state.voice_states.retain(|_, (cid, raw)| {
-                if removed_channels.iter().any(|c| c == cid) {
-                    return false;
-                }
-                !serde_json::from_str::<Value>(raw).is_ok_and(|v| v["guild_id"].as_str() == Some(id))
-            });
+            state
+                .voice_states
+                .retain(|_, voice| voice.guild.as_deref() != Some(id) && !removed_channels.contains(&voice.channel));
         }
         "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
             let mut data = data;
@@ -1347,7 +1353,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 state.relationships.remove(id);
             }
         }
-        "VOICE_STATE_UPDATE" => record_voice_state(state, &data, None),
+        "VOICE_STATE_UPDATE" => record_voice_state(state, &data, None, &data["member"]),
         "PRESENCE_UPDATE" => record_presence(state, &data),
         "GUILD_MEMBER_LIST_UPDATE" => {
             for op in array_items(&data["ops"]) {
@@ -1383,14 +1389,56 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 *raw = compact(&channel);
             }
         }
-        "CHANNEL_UNREAD_UPDATE" | "PASSIVE_UPDATE_V1" | "PASSIVE_UPDATE_V2" => {
+        "CHANNEL_UNREAD_UPDATE" => {
             if let Some(guild) = data["guild_id"].as_str() {
-                let field = match event {
-                    "CHANNEL_UNREAD_UPDATE" => "channel_unread_updates",
-                    "PASSIVE_UPDATE_V1" => "channels",
-                    _ => "updated_channels",
+                state
+                    .read_states
+                    .channel_updates(guild, &data["channel_unread_updates"]);
+            }
+        }
+        "PASSIVE_UPDATE_V1" | "PASSIVE_UPDATE_V2" => {
+            let Some(guild) = data["guild_id"].as_str() else { return };
+            let snapshot = event == "PASSIVE_UPDATE_V1";
+            let (channels, voices, members) = if snapshot {
+                ("channels", "voice_states", "members")
+            } else {
+                ("updated_channels", "updated_voice_states", "updated_members")
+            };
+            state.read_states.channel_updates(guild, &data[channels]);
+            if data.get(voices).is_some_and(|v| !v.is_array()) {
+                return;
+            }
+            let members: HashMap<_, _> = array_items(&data[members])
+                .filter_map(|m| Some((member_user_id(m)?, m)))
+                .collect();
+            let mut active = HashSet::new();
+            for voice in array_items(&data[voices]) {
+                let Some(user) = voice["user_id"].as_str() else {
+                    continue;
                 };
-                state.read_states.channel_updates(guild, &data[field]);
+                if !voice["channel_id"].is_string() {
+                    continue;
+                }
+                if snapshot {
+                    active.insert(user);
+                }
+                let member = members.get(user).copied().unwrap_or(&voice["member"]);
+                record_voice_state(state, voice, Some(guild), member);
+            }
+            if snapshot {
+                state
+                    .voice_states
+                    .retain(|user, voice| voice.guild.as_deref() != Some(guild) || active.contains(user.as_str()));
+            } else {
+                for user in array_items(&data["removed_voice_states"]).filter_map(Value::as_str) {
+                    if state
+                        .voice_states
+                        .get(user)
+                        .is_some_and(|voice| voice.guild.as_deref() == Some(guild))
+                    {
+                        state.voice_states.remove(user);
+                    }
+                }
             }
         }
         "THREAD_MEMBERS_UPDATE" => {
@@ -1606,16 +1654,16 @@ pub fn query_json(op: &str, arg1: &str, arg2: &str) -> String {
             )
         })
         .unwrap_or_else(|| "[]".to_owned()),
-        "voiceState" => with_state(|s| s.voice_states.get(arg1).map_or("null", |(_, v)| v.as_ref()).to_owned())
+        "voiceState" => with_state(|s| s.voice_states.get(arg1).map_or("null", |v| v.json.as_ref()).to_owned())
             .unwrap_or_else(|| "null".to_owned()),
-        "voiceStates" => with_state(|s| join_json_array(s.voice_states.values().map(|(_, v)| v.as_ref())))
+        "voiceStates" => with_state(|s| join_json_array(s.voice_states.values().map(|v| v.json.as_ref())))
             .unwrap_or_else(|| "[]".to_owned()),
         "voiceChannelUsers" => with_state(|s| {
             join_json_array(
                 s.voice_states
                     .values()
-                    .filter(|(cid, _)| cid == arg1)
-                    .map(|(_, v)| v.as_ref()),
+                    .filter(|v| v.channel == arg1)
+                    .map(|v| v.json.as_ref()),
             )
         })
         .unwrap_or_else(|| "[]".to_owned()),
@@ -3285,6 +3333,61 @@ mod tests {
         assert!(mention_users("alex", true, None).unwrap().is_empty());
         ingest("READY", r#"{"users":[]}"#);
         assert!(mention_users("", false, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn passive_voice_snapshots_replace_only_their_guild_and_keep_join_times() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest(
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"20","channel_id":"21","user_id":"1"}"#,
+        );
+        ingest(
+            "PASSIVE_UPDATE_V1",
+            r#"{"guild_id":"10","voice_states":[{"user_id":"2","channel_id":"11","connected_at":42},{"user_id":"3","channel_id":"12"}]}"#,
+        );
+        assert_eq!(query("voiceState", "2", "")["guild_id"], "10");
+        assert_eq!(query("voiceState", "3", "")["channel_id"], "12");
+        ingest(
+            "PASSIVE_UPDATE_V1",
+            r#"{"guild_id":"10","voice_states":[{"user_id":"2","channel_id":"11"}]}"#,
+        );
+        assert_eq!(query("voiceState", "2", "")["connected_at"], 42);
+        assert!(query("voiceState", "3", "").is_null());
+        ingest("PASSIVE_UPDATE_V1", r#"{"guild_id":"10","channels":[]}"#);
+        assert!(query("voiceState", "2", "").is_null());
+        assert_eq!(query("voiceState", "1", "")["channel_id"], "21");
+        reset();
+    }
+
+    #[test]
+    fn passive_voice_deltas_move_and_remove_only_the_listed_users() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest(
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"10","channel_id":"11","user_id":"1","connected_at":42}"#,
+        );
+        ingest(
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"10","channel_id":"11","user_id":"2"}"#,
+        );
+        ingest(
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"20","channel_id":"21","user_id":"3"}"#,
+        );
+        ingest(
+            "PASSIVE_UPDATE_V2",
+            r#"{"guild_id":"10","updated_voice_states":[{"user_id":"1","channel_id":"12"}],"removed_voice_states":["2","3"]}"#,
+        );
+        assert_eq!(query("voiceState", "1", "")["channel_id"], "12");
+        assert!(query("voiceState", "1", "")["connected_at"].is_null());
+        assert!(query("voiceState", "2", "").is_null());
+        assert_eq!(query("voiceState", "3", "")["channel_id"], "21");
+        ingest("PASSIVE_UPDATE_V2", r#"{"guild_id":"10","updated_channels":[]}"#);
+        assert_eq!(query("voiceState", "1", "")["channel_id"], "12");
+        reset();
     }
 
     #[test]

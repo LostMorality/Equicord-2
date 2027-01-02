@@ -31373,6 +31373,31 @@ fn call_timer_uses_the_voice_guild_color_and_exact_join_time() {
         assert_eq!(shown[0].tooltip.as_deref(), Some("In voice for 01:01"));
         assert_eq!(shown[0].color == green, guild == 55);
     }
+    let row = Row::Member {
+        guild: 55,
+        user: 10,
+        owner: false,
+    };
+    let rows = r#"{"rows":[{"type":"guild","guildId":"55","userId":"10","isOwner":false}]}"#;
+    state::ingest(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"55","removed_voice_states":["10"]}"#,
+    );
+    rig.after("equicord:member-decorators", rows);
+    assert!(for_row(row).is_empty());
+    state::ingest(
+        "PASSIVE_UPDATE_V1",
+        &json!({
+            "guild_id":"55",
+            "voice_states":[{"user_id":"10","channel_id":"21","connected_at":since}],
+            "members":[{"user":{"id":"10"},"roles":["2"]}]
+        })
+        .to_string(),
+    );
+    rig.after("equicord:member-decorators", rows);
+    let shown = for_row(row);
+    assert_eq!(shown[0].text.as_deref(), Some("01:01"));
+    assert_eq!(shown[0].color, green);
     rig.disable("CallTimer");
     for key in keys {
         settings_model::remove(&format!("plugins.CallTimer.{key}"));
