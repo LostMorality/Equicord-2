@@ -16200,7 +16200,12 @@ fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
                 {"content_type":"image/png","url":"https://media.discordapp.net/a.png","width":1000,"height":625},
                 {"content_type":"image/gif","url":"https://media.discordapp.net/b.gif","width":80,"height":60}
             ],
-            "embeds":[{"type":"image","thumbnail":{"proxy_url":"https://media.discordapp.net/c.png","width":400,"height":600}}]
+            "embeds":[
+                {"type":"image","thumbnail":{"proxy_url":"https://media.discordapp.net/c.png","width":400,"height":600}},
+                {"type":"gifv","url":"https://cdn.discordapp.com/attachments/1/2/loop.gif?ex=1","thumbnail":{"proxy_url":"https://media.discordapp.net/first.png","width":64,"height":48}},
+                {"type":"gifv","url":"https://example.org/loop.gif","thumbnail":{"proxy_url":"https://media.discordapp.net/fallback.png"}},
+                {"type":"gifv","url":"https://cdn.discordapp.com/attachments/1/2/SPOILER_hidden.gif","thumbnail":{"proxy_url":"https://media.discordapp.net/hidden.png"}}
+            ]
         })
         .to_string(),
     );
@@ -16222,7 +16227,16 @@ fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
         assert_eq!(children[i]["width"], width);
         assert_eq!(children[i]["height"], height);
     }
-    assert_eq!(children[4]["children"][1]["text"], "Direct Message - @Nobody");
+    assert_eq!(
+        children[4]["src"],
+        "https://cdn.discordapp.com/attachments/1/2/loop.gif?ex=1"
+    );
+    assert_eq!(children[4]["animated"], true);
+    assert_eq!(children[4]["width"], 64);
+    assert_eq!(children[4]["height"], 48);
+    assert_eq!(children[5]["src"], "https://media.discordapp.net/fallback.png");
+    assert!(!view.to_string().contains("hidden"));
+    assert_eq!(children[6]["children"][1]["text"], "Direct Message - @Nobody");
 }
 
 #[test]

@@ -10,6 +10,7 @@ import { openChannel } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
 const TENOR_RE = /^https:\/\/(?:www\.)?tenor\.com\//;
+const DISCORD_IMAGE = /^https:\/\/(?:media\.discordapp\.net\/|cdn\.discordapp\.com\/attachments\/)/;
 const MAX_CACHE = 300;
 
 interface CachedLinkedMsg {
@@ -81,7 +82,7 @@ function previewText(value: unknown) {
 function imageSource(image: Record<string, any>, seen: Set<string>) {
     if (!image || image.spoiler || seen.size >= 10) return;
     const src = image.proxy_url ?? image.proxyURL ?? image.url;
-    if (typeof src !== "string" || !/^https:\/\/(?:media\.discordapp\.net\/|cdn\.discordapp\.com\/attachments\/)/.test(src)) return;
+    if (typeof src !== "string" || !DISCORD_IMAGE.test(src)) return;
     if (src.includes("/SPOILER_") || seen.has(src)) return;
     seen.add(src);
     return src;
@@ -172,7 +173,10 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
         }
         if (embed?.type === "image" || (embed?.type === "gifv" && !TENOR_RE.test(embed.url ?? ""))) {
             const image = embed.image ?? embed.thumbnail;
-            if (image && !image.spoiler) media.push(image);
+            if (image?.spoiler || embed.url?.includes?.("/SPOILER_")) continue;
+            if (embed.type === "gifv" && typeof embed.url === "string" && DISCORD_IMAGE.test(embed.url) && /\.gif(?:[?#]|$)/i.test(embed.url)) {
+                media.push({ url: embed.url, width: image?.width, height: image?.height });
+            } else if (image) media.push(image);
         }
     }
     const images = new Map<string, { width: number; height: number }>();
