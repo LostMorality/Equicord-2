@@ -4388,6 +4388,39 @@ fn typing_tweaks_refreshes_when_a_typing_user_is_ignored() {
 }
 
 #[test]
+fn typing_tweaks_uses_current_friend_nicknames_only_in_dms() {
+    use crate::api::state;
+    use crate::plugin_api::typing_tweaks;
+
+    plugins::natives::register_os();
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"private_channels":[{"id":"11","type":1}],
+            "guilds":[{"id":"10","channels":[{"id":"12","type":0}]}],
+            "relationships":[{"id":"1","type":1,"nickname":"Pal","user":{"id":"1","username":"nobody","global_name":"Reader"}}]}"#,
+    );
+    rig.builtin("TypingTweaks");
+    rig.after("equicord:channel-select", r#"{"channelId":"11"}"#);
+    rig.after("TYPING_START", r#"{"user_id":"1","channel_id":"11"}"#);
+    assert_eq!(typing_tweaks::current_state().users[0].name, "Pal");
+    let update = r#"{"id":"1","type":1,"nickname":"Buddy"}"#;
+    state::ingest("RELATIONSHIP_UPDATE", update);
+    rig.after("RELATIONSHIP_UPDATE", update);
+    assert_eq!(typing_tweaks::current_state().users[0].name, "Buddy");
+    rig.after("equicord:channel-select", r#"{"channelId":"12"}"#);
+    rig.after("TYPING_START", r#"{"user_id":"1","channel_id":"12"}"#);
+    assert_eq!(typing_tweaks::current_state().users[0].name, "Reader");
+    rig.after("equicord:channel-select", r#"{"channelId":"11"}"#);
+    state::ingest("RELATIONSHIP_REMOVE", r#"{"id":"1"}"#);
+    rig.after("RELATIONSHIP_REMOVE", r#"{"id":"1"}"#);
+    assert_eq!(typing_tweaks::current_state().users[0].name, "Reader");
+    rig.disable("TypingTweaks");
+    state::reset();
+}
+
+#[test]
 fn typing_tweaks_group_names_and_follow_the_active_composer() {
     use crate::api::state;
     use crate::plugin_api::{extensions, typing_tweaks};

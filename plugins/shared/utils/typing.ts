@@ -1,4 +1,4 @@
-import { ChannelStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
+import { ChannelStore, SelectedChannelStore, UserStore } from "@api/Stores";
 
 interface Typist {
     id: string;
@@ -55,7 +55,7 @@ export function trackTyping(refresh: () => void) {
                 if (prior) clearTimeout(prior.timer);
                 users.set(user_id, {
                     id: user_id,
-                    name: member?.nick || RelationshipStore.getRelationship(user_id)?.nickname || user?.global_name || user?.username || prior?.name || "Someone",
+                    name: member?.nick || user?.global_name || user?.username || prior?.name || "Someone",
                     avatar: user?.avatar ?? prior?.avatar ?? null,
                     memberAvatar: member?.avatar ?? prior?.memberAvatar ?? null,
                     roles: member?.roles ?? prior?.roles ?? [],

@@ -80,7 +80,7 @@ function refresh() {
         }
         return {
             id: user.id,
-            name: user.name,
+            name: guild ? user.name : RelationshipStore.getRelationship(user.id)?.nickname || user.name,
             avatarUrl: showAvatars ? avatarUrlFor(user.id, guild, user.memberAvatar, user.avatar) : undefined,
             color,
         };
