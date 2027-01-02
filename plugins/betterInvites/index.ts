@@ -7,7 +7,7 @@ import { openModal } from "@utils/modal";
 import { openChannel, openUserProfile } from "@utils/native";
 import definePlugin from "@utils/types";
 
-const INVITE_RE = /https?:\/\/(?:(?:www\.)?discord\.gg|(?:(?:www|ptb|canary)\.)?discord(?:app)?\.com\/invite)\/([a-zA-Z0-9-]{2,32})/gi;
+const INVITE_RE = /(?:https?:\/\/|(?:^|[\s<(\[|*~])_{0,2})(?:(?:www\.)?discord\.gg|(?:(?:www|ptb|canary)\.)?discord(?:app)?\.com\/invite)\/([a-z0-9-]{2,32})(?![a-z0-9-])/gi;
 const MAX_CACHE = 500;
 
 interface InviteInfo {

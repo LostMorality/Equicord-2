@@ -16376,6 +16376,18 @@ fn gateway_enrichment_batch3_tidal_magnet_highlighter_image_link_and_better_invi
     );
     let action = &public["children"][0]["action"];
     assert_eq!(action, "preview:public", "{public}");
+    for (id, content) in [
+        (107, "_discord.gg/public_"),
+        (108, "Join DISCORD.COM/invite/public?event=42"),
+        (110, "discord.gg/public or https://discord.gg/public"),
+        (
+            109,
+            "notdiscord.gg/equicord example.org/discord.gg/equicord (discord.gg/public)",
+        ),
+    ] {
+        let row = rig.message_accessory("BetterInvites", 101, id, json!({"content":content}));
+        assert_eq!(row, public, "{content}");
+    }
     rig.after(
         "equicord:extension-action",
         &json!({ "slot": "message_accessory", "owner": "BetterInvites", "id": "BetterInvites", "action": action })
