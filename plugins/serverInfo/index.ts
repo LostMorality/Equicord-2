@@ -105,12 +105,14 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
     const memberIds = new Set(members.map(identifyMember).filter(Boolean));
     const ownerMember = members.find(member => identifyMember(member) === ownerId);
     const ownerAvatar = ownerId && avatarUrlFor(ownerId, { ...owner, member: ownerMember }, guildId).url;
-    const relationships = {
-        friends: RelationshipStore.getFriends(),
-        blocked: RelationshipStore.getBlocked(),
-        ignored: RelationshipStore.getIgnored(),
-    };
-    const related = new Set(Object.values(relationships).flat().map(rel => String(rel.id)));
+    function getRelationships() {
+        const friends = RelationshipStore.getFriends();
+        const blocked = RelationshipStore.getBlocked();
+        const ignored = RelationshipStore.getIgnored();
+        const related = new Set([...friends, ...blocked, ...ignored].map(rel => String(rel.id)));
+        return { friends, blocked, ignored, related };
+    }
+    let relationships = getRelationships();
     const requested = new Set<string>();
     const missing: string[] = [];
     const users = new Map<string, Record<string, any>>();
@@ -352,12 +354,23 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
         };
     };
 
+    function requestMissingMembers() {
+        if (currentTab === "info" || currentTab === "mutual") return;
+        for (const rel of relationships[currentTab]) {
+            const id = String(rel.id);
+            if (!/^\d+$/.test(id) || memberIds.has(id) || requested.has(id)) continue;
+            requested.add(id);
+            missing.push(id);
+        }
+        if (timer === undefined) requestMembers();
+    }
+
     function addMembers(id: string, members: Record<string, any>[]) {
         if (id !== guildId || !Array.isArray(members)) return;
         let changed = false;
         for (const member of members) {
             const id = identifyMember(member);
-            if (!related.has(id) || memberIds.has(id)) continue;
+            if (!relationships.related.has(id) || memberIds.has(id)) continue;
             memberIds.add(id);
             if (member.user) users.set(id, member.user);
             changed = true;
@@ -368,10 +381,17 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
     const unsubscribeAdd = addGatewayListener("GUILD_MEMBER_ADD", member => addMembers(member.guild_id, [member]));
     const unsubscribeRemove = addGatewayListener("GUILD_MEMBER_REMOVE", member => {
         const id = identifyMember(member);
-        if (member.guild_id !== guildId || !related.has(id) || !memberIds.delete(id)) return;
+        if (member.guild_id !== guildId || !memberIds.delete(id)) return;
         users.delete(id);
-        if (!image) modal.update({ body: buildBody() });
+        if (!image && relationships.related.has(id)) modal.update({ body: buildBody() });
     });
+    const unsubscribeRelationships = ["RELATIONSHIP_ADD", "RELATIONSHIP_UPDATE", "RELATIONSHIP_REMOVE"].map(event =>
+        addGatewayListener(event, () => {
+            relationships = getRelationships();
+            if (!image) modal.update({ body: buildBody() });
+            requestMissingMembers();
+        }),
+    );
     const modal = openModal({
         size: "lg",
         body: buildBody(),
@@ -379,6 +399,7 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
             unsubscribeChunk();
             unsubscribeAdd();
             unsubscribeRemove();
+            for (const unsubscribe of unsubscribeRelationships) unsubscribe();
             clearTimeout(timer);
         },
         onAction(action, value) {
@@ -451,14 +472,7 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
                 if (next !== currentTab) {
                     currentTab = next;
                     modal.update({ body: buildBody() });
-                    if (next === "info" || next === "mutual") return;
-                    for (const rel of relationships[next]) {
-                        const id = String(rel.id);
-                        if (!/^\d+$/.test(id) || memberIds.has(id) || requested.has(id)) continue;
-                        requested.add(id);
-                        missing.push(id);
-                    }
-                    if (timer === undefined) requestMembers();
+                    requestMissingMembers();
                 }
             }
         },

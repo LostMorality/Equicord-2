@@ -43140,7 +43140,7 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
     crate::api::state::reset();
     crate::api::state::ingest(
         "READY",
-        r#"{"relationships":[{"id":"43","type":0,"user_ignored":true},{"id":"42","type":1}]}"#,
+        r#"{"relationships":[{"id":"43","type":0,"user_ignored":true},{"id":"42","type":1},{"id":"44","type":1}]}"#,
     );
     let plugin = "ServerInfo";
     let (_, code) = BUILTIN
@@ -43157,7 +43157,7 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
             stores:{...equicord.stores,guilds:()=>Array.from({length:4},(_,i)=>({
                 id:String(i+1),name:"Guild "+i,icon:i===0?"a_one":null,members:i===3?[{user_id:"43"}]:[{user_id:"43"},{user_id:"42"}]
             })),guild:()=>({id:"1",members:[{user_id:"42",avatar:"a_owner"},{user_id:"43"}]}),
-            user:id=>({id,username:id==="43"?"Zulu":"Alice"}),friends:()=>[{id:"42"},{id:"44"}]},
+            user:id=>({id,username:id==="43"?"Zulu":"Alice"})},
             native:{...equicord.native,openUserProfile:id=>equicord.storage.set("user",id)},
             RestAPI:{...equicord.RestAPI,get:async()=>({body:{id:"1",name:"Guild",icon:"a_one",banner:"two",owner_id:"42"}})},
             ui:{...equicord.ui,modals:{...equicord.ui.modals,open(opts) {
@@ -43258,6 +43258,17 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
         r#"{"guild_id":"1","user":{"id":"44","username":"Bob"}}"#,
     );
     assert_eq!(rig.storage(plugin)["friends"], json!(["user:42", "user:44"]));
+    for (event, data) in [
+        ("RELATIONSHIP_REMOVE", r#"{"id":"44","type":1}"#),
+        ("RELATIONSHIP_UPDATE", r#"{"id":"43","type":1,"user_ignored":false}"#),
+        ("RELATIONSHIP_ADD", r#"{"id":"45","type":1}"#),
+    ] {
+        crate::api::state::ingest(event, data);
+        rig.after(event, data);
+    }
+    let data = rig.storage(plugin);
+    assert_eq!(data["friends"], json!(["user:42", "user:43"]));
+    assert_eq!(data["requests"][1], json!([8, {"guild_id":"1","user_ids":["45"]}]));
     crate::api::state::reset();
 }
 
