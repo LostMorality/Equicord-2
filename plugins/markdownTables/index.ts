@@ -1,13 +1,22 @@
 import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory } from "@api/MessageAccessories";
 import { definePluginSettings } from "@api/Settings";
-import { ChannelStore, GuildStore } from "@api/Stores";
+import { ChannelStore, GuildStore, UserStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
 import { inlineMarkdown, messageMarkdown } from "@utils/inlineMarkdown";
+import { memberEvents } from "@utils/memberEvents";
 import definePlugin, { OptionType } from "@utils/types";
 
 import { parseTables } from "./parser";
 
 const raw = new Set<string>();
+const tableGuilds = new Map<string, string>();
+
+function refreshGuild({ guild_id }: { guild_id?: string }) {
+    if (!guild_id) return;
+    for (const [messageId, guildId] of tableGuilds) {
+        if (guildId === guild_id) refreshMessageAccessories(messageId);
+    }
+}
 
 const settings = definePluginSettings({
     hideToggle: {
@@ -27,12 +36,39 @@ definePlugin({
     tags: ["Chat", "Appearance"],
     authors: [EquicordDevs.yafyx],
     settings,
+    gateway: {
+        ...memberEvents((guildId, members) => {
+            if (!tableGuilds.size) return;
+            const self = UserStore.getCurrentUser()?.id;
+            if (self && members.some(member => (member?.user?.id ?? member?.user_id) === self))
+                refreshGuild({ guild_id: guildId });
+        }),
+        READY() {
+            tableGuilds.clear();
+            raw.clear();
+        },
+        CHANNEL_CREATE: refreshGuild,
+        CHANNEL_UPDATE: refreshGuild,
+        CHANNEL_DELETE: refreshGuild,
+        THREAD_CREATE: refreshGuild,
+        THREAD_LIST_SYNC: refreshGuild,
+        THREAD_UPDATE: refreshGuild,
+        THREAD_DELETE: refreshGuild,
+        GUILD_ROLE_CREATE: refreshGuild,
+        GUILD_ROLE_UPDATE: refreshGuild,
+        GUILD_ROLE_DELETE: refreshGuild,
+    },
     start() {
         addMessageAccessory("MarkdownTables", ({ message, messageId, channel, channelId }) => {
+            tableGuilds.delete(messageId);
             if (typeof message.content !== "string") return null;
             const tables = parseTables(message.content);
             if (!tables.length) return null;
             const guildId = channel?.guild_id ?? ChannelStore.getChannel(channelId)?.guild_id ?? message.guild_id;
+            if (guildId && tables.some(table => /<(?:@&|#)\d+>/.test(table.source))) {
+                if (tableGuilds.size >= 512) tableGuilds.delete(tableGuilds.keys().next().value!);
+                tableGuilds.set(messageId, guildId);
+            }
             const roles = guildId && message.content.includes("<@&") ? GuildStore.getGuild(guildId)?.roles : undefined;
             const mentions = Array.isArray(message.mentions) ? message.mentions : [];
             const nodes: Equicord.UiNode[] = [];
@@ -92,6 +128,7 @@ definePlugin({
         });
     },
     stop() {
+        tableGuilds.clear();
         raw.clear();
         removeMessageAccessory("MarkdownTables");
     },

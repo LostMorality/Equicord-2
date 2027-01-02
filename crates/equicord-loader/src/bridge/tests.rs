@@ -23513,6 +23513,34 @@ fn markdown_tables_resolve_visible_mentions_in_the_messages_guild() {
     assert_eq!(text(4, 1), "<#1002>");
     assert_eq!(text(6, 0), "<@&101>");
     assert_eq!(text(6, 1), "<#1003>");
+    let render = || {
+        let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
+        crate::plugin_api::message_accessories::resolve(1001, 26, entries, || None)
+    };
+    for (event, data, expected) in [
+        (
+            "GUILD_ROLE_UPDATE",
+            json!({"guild_id":"777","role":{"id":"101","name":"Crew"}}),
+            "<#1002>",
+        ),
+        (
+            "CHANNEL_UPDATE",
+            json!({"id":"1002","guild_id":"777","name":"lobby","permission_overwrites":[]}),
+            "#lobby",
+        ),
+        ("CHANNEL_DELETE", json!({"id":"1002","guild_id":"777"}), "<#1002>"),
+    ] {
+        state::ingest(event, &data.to_string());
+        rig.after(event, &data.to_string());
+        render();
+        rig.pump();
+        let entry = render().into_iter().find_map(|child| child.entry).unwrap();
+        let rows = &entry.meta["node"]["children"][0]["children"];
+        assert_eq!(rows[2]["children"][0]["children"][0]["text"], "@Crew");
+        assert_eq!(rows[4]["children"][1]["children"][0]["text"], expected);
+        assert_eq!(rows[6]["children"][0]["children"][0]["text"], "<@&101>");
+    }
+    state::reset();
 }
 
 #[test]
