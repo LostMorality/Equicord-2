@@ -21468,11 +21468,33 @@ fn whos_watching_tracks_only_the_current_users_stream() {
     let mine = r#"{"stream_key":"guild:1:2:100","viewer_ids":["100","200","200"]}"#;
     rig.after("STREAM_CREATE", other);
     assert!(tooltip().is_none());
+    state::ingest("CHANNEL_CREATE", r#"{"id":"13","type":3,"recipient_ids":[]}"#);
     rig.after("STREAM_CREATE", mine);
     assert_eq!(tooltip(), Some(json!("Spectators (1)\n+1")));
     rig.click("user_area", "WhosWatching", "stream-viewers", json!({}));
     let list = OPENED.lock().unwrap().last().cloned().unwrap();
     assert_eq!(list["children"][1]["text"], "+1");
+    for (event, data, name) in [
+        (
+            "CHANNEL_CREATE",
+            r#"{"id":"12","type":3,"recipients":[{"id":"200","username":"nobody"}]}"#,
+            "nobody",
+        ),
+        (
+            "CHANNEL_UPDATE",
+            r#"{"id":"12","recipients":[{"id":"200","username":"nobody","global_name":"Reader"}]}"#,
+            "Reader",
+        ),
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            r#"{"channel_id":"13","user":{"id":"200","username":"nobody","global_name":"Writer"}}"#,
+            "Writer",
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        assert_eq!(tooltip(), Some(json!(format!("Spectators (1)\n{name}"))), "{event}");
+    }
     rig.after("STREAM_DELETE", other);
     rig.after("STREAM_UPDATE", r#"{"stream_key":"guild:1:2:100","viewer_ids":[]}"#);
     assert_eq!(tooltip(), Some(json!("No spectators")));

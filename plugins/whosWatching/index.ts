@@ -125,6 +125,12 @@ function update({ stream_key, viewer_ids }: Stream) {
     refresh();
 }
 
+function refreshRecipients({ recipients }: { recipients?: { id: string }[] }) {
+    if (!viewers.length || !Array.isArray(recipients)) return;
+    const ids = new Set(viewers);
+    if (recipients.some(user => ids.has(user?.id))) refresh();
+}
+
 function updateMembers(guildId: string, members: Record<string, any>[]) {
     if (!streamKey) return;
     const ids = new Set(viewers);
@@ -157,6 +163,11 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
+        CHANNEL_CREATE: refreshRecipients,
+        CHANNEL_UPDATE: refreshRecipients,
+        CHANNEL_RECIPIENT_ADD({ user }) {
+            if (viewers.includes(user?.id)) refresh();
+        },
         ...members,
         MESSAGE_CREATE(message) {
             if (!message.member && viewers.includes(message.author?.id)) refresh();
