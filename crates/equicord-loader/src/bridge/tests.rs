@@ -12576,6 +12576,16 @@ fn vc_narrator_speaks_the_viewed_servers_nickname_and_only_local_toggles() {
         r#"{"guild_id":"500000000000000002","added_members":[{"user_id":"1","member":{"nick":"Writer"}}]}"#,
     );
     assert_eq!(join(&mut rig, Value::Null), "Writer");
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"500000000000000002","updated_voice_states":[{"user_id":"1","member":{"nick":"Speaker"}}]}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Speaker");
+    rig.after(
+        "GUILD_CREATE",
+        r#"{"id":"500000000000000002","voice_states":[{"user_id":"1","member":{"nick":"Listener"}}]}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Listener");
 
     state::ingest("READY", &ready);
     rig.after("READY", &ready);

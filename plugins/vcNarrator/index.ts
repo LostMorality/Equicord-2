@@ -245,13 +245,14 @@ function hydrateVoiceStates(): void {
     for (const vs of VoiceStateStore.getVoiceStates()) recordVoiceState(vs);
 }
 
+const members = memberEvents((guildId, rows) => {
+    for (const member of rows) recordMember(guildId, member);
+});
+
 function passiveUpdate(data: Record<string, any>, event: string): void {
-    const snapshot = event === "PASSIVE_UPDATE_V1";
-    const members = snapshot ? data.members : data.updated_members;
-    if (Array.isArray(members)) {
-        for (const member of members) recordMember(data.guild_id, member);
-    }
-    if (!snapshot && !data.updated_voice_states?.length && !data.removed_voice_states?.length) return;
+    if (event === "PASSIVE_UPDATE_V1") members.PASSIVE_UPDATE_V1(data);
+    else members.PASSIVE_UPDATE_V2(data);
+    if (event === "PASSIVE_UPDATE_V2" && !data.updated_voice_states?.length && !data.removed_voice_states?.length) return;
     const own = selfId && userChannels.get(selfId);
     userChannels.clear();
     hydrateVoiceStates();
@@ -263,13 +264,14 @@ function recordGuild(g: Record<string, any>): void {
     if (Array.isArray(g?.channels)) {
         for (const ch of g.channels) recordChannel(ch);
     }
-    if (Array.isArray(g?.members)) {
-        for (const m of g.members) recordMember(g.id, m);
-    }
     if (Array.isArray(g?.voice_states)) {
         for (const vs of g.voice_states) {
+            if (vs?.member) recordMember(g.id, { user_id: vs.user_id, ...vs.member });
             recordVoiceState(vs);
         }
+    }
+    if (Array.isArray(g?.members)) {
+        for (const m of g.members) recordMember(g.id, m);
     }
 }
 
@@ -360,9 +362,7 @@ definePlugin({
     },
 
     gateway: {
-        ...memberEvents((guildId, members) => {
-            for (const member of members) recordMember(guildId, member);
-        }),
+        ...members,
         RELATIONSHIP_ADD: userChanged,
         RELATIONSHIP_UPDATE: userChanged,
         CHANNEL_RECIPIENT_ADD: userChanged,
