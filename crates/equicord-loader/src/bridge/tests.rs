@@ -24498,6 +24498,9 @@ fn batch5_voice_automation_plugins_follow_wait_rejoin_and_screenshare() {
         "fvu-follow-user",
         json!({ "target": "user-context", "userId": "200000000000000000" }),
     );
+    let rename = r#"{"id":"200000000000000000","nickname":"Pal"}"#;
+    crate::api::state::ingest("RELATIONSHIP_UPDATE", rename);
+    rig.after("RELATIONSHIP_UPDATE", rename);
     rig.after(
         "VOICE_STATE_UPDATE",
         &json!({ "user_id": "200000000000000000", "guild_id": "g1", "channel_id": "vc-dest" }).to_string(),
