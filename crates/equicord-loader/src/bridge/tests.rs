@@ -15543,7 +15543,9 @@ fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
             "channel_id":"100000000000000010", "id":"100000000000000101",
             "author":{"id":"1","username":"nobody"}, "content":"",
             "embeds":[
-                {"type":"rich","title":"News","description":"**Update** ||secret||"},
+                {"type":"rich","title":"News","description":"**Update** ||secret||",
+                    "author":{"name":"nobody"},"footer":{"text":"Page 1"},
+                    "fields":[{"name":"Status","value":"**Done** ||secret||"}]},
                 {"type":"rich","title":"secret","spoiler":true},
                 {"type":"image","spoiler":true,"image":{"url":"https://media.discordapp.net/secret.png"}}
             ]
@@ -15560,15 +15562,22 @@ fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
     assert_valid_ui_node(&view, plugin);
     assert!(!view.to_string().contains("secret"));
     let embed = &view["children"][0]["children"][1]["children"];
-    assert_eq!(embed[0]["text"], "News");
-    assert_eq!(embed[1]["children"][0]["text"], "Update");
-    assert_eq!(embed[1]["children"][0]["weight"], 600);
-    assert_eq!(embed[1]["children"][1]["text"], " [spoiler]");
+    assert_eq!(embed[0]["text"], "nobody");
+    assert_eq!(embed[1]["text"], "News");
+    assert_eq!(embed[2]["children"][0]["text"], "Update");
+    assert_eq!(embed[2]["children"][0]["weight"], 600);
+    assert_eq!(embed[2]["children"][1]["text"], " [spoiler]");
+    assert_eq!(embed[3]["text"], "Status");
+    assert_eq!(embed[4]["children"][0]["text"], "Done");
+    assert_eq!(embed[4]["children"][0]["weight"], 600);
+    assert_eq!(embed[5]["text"], "Page 1");
     settings_model::put(key, json!("always"));
     rig.engine.handle(Task::Setting(key.to_owned()));
     let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);
     settings_model::remove(key);
     assert!(!view.to_string().contains("News"));
+    assert!(!view.to_string().contains("Page 1"));
+    assert!(!view.to_string().contains("Status"));
     assert!(!view.to_string().contains("secret"));
     assert_eq!(view["children"][0]["children"][1]["text"], "[no content, 3 embeds]");
 }

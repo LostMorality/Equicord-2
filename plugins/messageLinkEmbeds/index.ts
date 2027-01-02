@@ -29,7 +29,13 @@ interface CachedLinkedMsg {
     authorId?: string;
     attachmentsCount: number;
     embedsCount: number;
-    embedText: { title: string; description: string }[];
+    embedText: {
+        author: string;
+        title: string;
+        description: string;
+        fields: { name: string; value: string }[];
+        footer: string;
+    }[];
     requiresRich: boolean;
 }
 
@@ -108,9 +114,21 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     const embedText: CachedLinkedMsg["embedText"] = [];
     for (const embed of embeds) {
         if (!embed || embed.spoiler) continue;
-        const title = previewText(embed.title);
-        const description = previewText(embed.description);
-        if ((title || description) && embedText.length < 10) embedText.push({ title, description });
+        if (embedText.length < 10) {
+            const author = previewText(embed.author?.name);
+            const title = previewText(embed.title);
+            const description = previewText(embed.description);
+            const footer = previewText(embed.footer?.text);
+            const fields = [];
+            if (Array.isArray(embed.fields)) {
+                for (const field of embed.fields.slice(0, 25)) {
+                    const name = previewText(field?.name);
+                    const value = previewText(field?.value);
+                    if (name && value) fields.push({ name, value });
+                }
+            }
+            if (author || title || description || fields.length || footer) embedText.push({ author, title, description, fields, footer });
+        }
         if (embed?.type === "image" || (embed?.type === "gifv" && !TENOR_RE.test(embed.url ?? ""))) {
             const image = embed.image ?? embed.thumbnail;
             if (image && !image.spoiler) media.push(image);
@@ -272,10 +290,16 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
             for (const content of components ?? []) children.push(messageMarkdown(content, guildId, entry.mentions, size));
             for (const text of entry.files) children.push({ type: "text", text, size });
             children.push(...entry.stickers);
-            for (const { title, description } of entry.embedText) {
+            for (const { author, title, description, fields, footer } of entry.embedText) {
                 const body: Equicord.UiNode[] = [];
+                if (author) body.push({ type: "text", text: author, weight: 600, size: 12 });
                 if (title) body.push({ type: "text", text: title, weight: 600, size });
                 if (description) body.push(messageMarkdown(description, guildId, entry.mentions, size));
+                for (const { name, value } of fields) {
+                    body.push({ type: "text", text: name, weight: 600, size });
+                    body.push(messageMarkdown(value, guildId, entry.mentions, size));
+                }
+                if (footer) body.push({ type: "text", text: footer, size: 12, color: "muted" });
                 children.push({ type: "card", gap: 4, children: body });
             }
         }
