@@ -20363,7 +20363,11 @@ fn reaction_times_follow_confirmed_reactions_and_clear_on_removal() {
 
 #[test]
 fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
+    use crate::api::state;
+
     let mut rig = Rig::new();
+    state::reset();
+    state::ingest("RELATIONSHIP_ADD", r#"{"id":"39","type":2}"#);
     settings_model::set("plugins.WhoReacted.enabled", true);
     let (_, code) = BUILTIN
         .iter()
@@ -20385,7 +20389,6 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
                         return { body: [{id:"33", username:"tester", global_name:"Display"}, {id:"39", username:"person6"}] };
                     }
                 },
-                stores: { ...equicord.stores, relationship: id => ({type: id === "39" ? 2 : 0}) },
                 ui: {
                     ...equicord.ui,
                     modals: {
@@ -20484,6 +20487,15 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
     assert_eq!(row[1]["type"], "user_mention");
     assert_eq!(row[1]["name"], "Display");
     assert!(row[2]["text"].as_str().unwrap().starts_with("tester at "));
+    for (event, count) in [("RELATIONSHIP_REMOVE", 2), ("RELATIONSHIP_ADD", 1)] {
+        let data = r#"{"id":"39","type":2}"#;
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+        let result = rig.storage("WhoReacted");
+        assert_eq!(result["body"]["children"].as_array().unwrap().len(), count, "{event}");
+    }
+    state::reset();
     settings_model::set("plugins.ReactionTimestamps.enabled", false);
     settings_model::set("plugins.NoBlockedMessages.enabled", false);
     rig.disable("WhoReacted");

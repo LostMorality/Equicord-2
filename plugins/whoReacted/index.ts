@@ -43,7 +43,7 @@ interface Reaction {
     count_details?: { normal: number; burst: number; };
 }
 
-let panel: Equicord.CustomModalHandle | undefined;
+let panel: { modal: Equicord.CustomModalHandle; refresh?: () => void } | undefined;
 
 function choices(channelId: string, reactions?: Reaction[]) {
     if (!Array.isArray(reactions) || !reactions.length || reactions.length > settings.store.reactionLimit) return [];
@@ -130,7 +130,9 @@ function reactors(channelId: string, messageId: string, item: Item) {
 }
 
 function refreshRelationships() {
-    if (isPluginEnabled("NoBlockedMessages")) refreshMessageAccessories();
+    if (!isPluginEnabled("NoBlockedMessages")) return;
+    refreshMessageAccessories();
+    panel?.refresh?.();
 }
 
 function visibleReactors(users: Reactor[]) {
@@ -172,25 +174,28 @@ async function showReactors(channelId: string, messageId: string, selected: stri
     const modal = openModal({
         title: "Who Reacted · " + item.label,
         body: { type: "text", text: "Loading reactions…" },
-        onClose() { if (panel === modal) panel = undefined; },
+        onClose() { if (panel?.modal === modal) panel = undefined; },
     });
     if (!modal.native) return;
-    panel = modal;
+    panel = { modal };
     try {
         const { body } = await RestAPI.get<Reactor[]>({
             url: "/channels/" + channelId + "/messages/" + messageId + "/reactions/" + encodeURIComponent(item.key),
             query: { limit: 100, type: item.type },
         });
-        if (panel !== modal) return;
+        if (panel?.modal !== modal) return;
         if (!Array.isArray(body)) throw new Error();
-        const children = visibleReactors(body).map(user => reactorRow(user, settings.store.clickableAvatars, timestamp(channelId, messageId, item, user.id)));
-        if (!children.length) children.push({ type: "text", text: "No reactions remain." });
-        if (item.count > body.length && body.length === 100) {
-            children.push({ type: "text", text: "Showing the first 100 users.", color: "muted" });
-        }
-        modal.update({ body: { type: "scroll", id: "reactors", height: 360, gap: 6, children } });
+        panel.refresh = () => {
+            const children = visibleReactors(body).map(user => reactorRow(user, settings.store.clickableAvatars, timestamp(channelId, messageId, item, user.id)));
+            if (!children.length) children.push({ type: "text", text: "No reactions remain." });
+            if (item.count > body.length && body.length === 100) {
+                children.push({ type: "text", text: "Showing the first 100 users.", color: "muted" });
+            }
+            modal.update({ body: { type: "scroll", id: "reactors", height: 360, gap: 6, children } });
+        };
+        panel.refresh();
     } catch {
-        if (panel === modal) modal.update({ body: { type: "text", text: "Could not load reactions.", color: "danger" } });
+        if (panel?.modal === modal) modal.update({ body: { type: "text", text: "Could not load reactions.", color: "danger" } });
     }
 }
 
@@ -213,7 +218,7 @@ definePlugin({
             generation++;
             cache.clear();
             observed.clear();
-            panel?.close();
+            panel?.modal.close();
             panel = undefined;
         },
     },
@@ -239,7 +244,7 @@ definePlugin({
         observed.clear();
         tail = Promise.resolve();
         removeMessageAccessory("WhoReacted");
-        panel?.close();
+        panel?.modal.close();
         panel = undefined;
     },
 });
