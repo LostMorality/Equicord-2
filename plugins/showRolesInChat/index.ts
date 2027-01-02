@@ -4,7 +4,7 @@ import { definePluginSettings } from "@api/Settings";
 import * as Storage from "@api/Storage";
 import { ChannelStore, GuildStore, MessageStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
-import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
+import { memberRoleEvents, memberRoles, updateMember } from "@utils/memberRoles";
 import definePlugin, { OptionType } from "@utils/types";
 
 const HIDDEN_ROLES_KEY = "hidden-role-ids";
@@ -90,6 +90,7 @@ function getGuildMemberRoles(
     const member = members.find(m => String(m?.user?.id ?? m?.user_id ?? "") === userId) ?? fallbackMember;
     const current = memberRoles.get(guildId + ":" + userId);
     const ids = current === undefined ? member?.roles : current;
+    if (current === undefined && guildId) updateMember(guildId, { user_id: userId, roles: ids });
     const roleIds = new Set<string>(Array.isArray(ids) ? ids.map(String) : []);
     const roles = (Array.isArray(guild.roles) ? guild.roles : [])
         .filter((r: any) => roleIds.has(String(r?.id)) && String(r?.id) !== String(guildId))

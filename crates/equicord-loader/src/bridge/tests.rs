@@ -18865,7 +18865,15 @@ fn show_roles_in_chat_uses_current_membership_for_badges_and_menus() {
     let render = || message_accessories::resolve_nodes(slot, 23, 42, extensions::visible_for_slot(slot));
     let menu =
         r#"{"navId":"message","navIds":["message"],"channelId":"23","messageId":"42","guildId":"222","children":[]}"#;
+    render();
+    rig.pump();
+    assert_eq!(render()[0].meta["node"]["tooltip"], "Reader");
     for (event, data, role) in [
+        (
+            "MESSAGE_CREATE",
+            r#"{"id":"46","channel_id":"23","guild_id":"222","author":{"id":"1"},"member":{"roles":[]}}"#,
+            "",
+        ),
         (
             "GUILD_MEMBER_UPDATE",
             r#"{"guild_id":"222","user":{"id":"1"},"roles":["20"]}"#,
