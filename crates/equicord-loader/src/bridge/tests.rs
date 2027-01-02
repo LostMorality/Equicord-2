@@ -21907,6 +21907,23 @@ fn markdown_tables_pad_single_cell_rows_without_shifting_wrapped_text() {
 }
 
 #[test]
+fn markdown_tables_wrap_indented_text_only_inside_the_body() {
+    let mut rig = Rig::new();
+    rig.builtin("MarkdownTables");
+    let table = rig.message_accessory(
+        "MarkdownTables",
+        11,
+        22,
+        json!({"content":"    a | b\n    --- | ---\n    c | d\nA | B\n--- | ---\nx | y\n    wrapped\nz | w"}),
+    );
+    let rows = &table["children"][0]["children"];
+    assert_eq!(rows[0]["children"][0]["children"][0]["text"], "A");
+    let lines = &rows[2]["children"][1]["children"][0]["children"];
+    assert_eq!(lines[1]["text"], "wrapped");
+    assert_eq!(rows[4]["children"][0]["children"][0]["text"], "z");
+}
+
+#[test]
 fn markdown_tables_keep_dividers_and_the_rows_around_them() {
     let mut rig = Rig::new();
     rig.builtin("MarkdownTables");

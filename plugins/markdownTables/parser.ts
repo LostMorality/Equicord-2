@@ -22,8 +22,7 @@ export function parseTables(content: string): Table[] {
             fence = opening[1];
             return null;
         }
-        if (/^( {4}|\t)/.test(line)) return null;
-        if (!line.includes("|")) return undefined;
+        if (!line.includes("|") || /^( {4}|\t)/.test(line)) return undefined;
 
         let text = line.trim();
         if (!/(?:^|[^\\])(?:\\\\)*\|/.test(text)) {
