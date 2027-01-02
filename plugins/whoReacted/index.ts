@@ -96,7 +96,7 @@ function invalidate(event: ReactionEvent, added = false) {
     }
     const key = prefix + (event.burst || event.type === 1 ? 1 : 0) + ":" + name + ":" + user_id;
     if (!added) observed.delete(key);
-    else if (isPluginEnabled("ReactionTimestamps") && !observed.has(key)) {
+    else if (isPluginEnabled("ReactionTimestamps")) {
         observed.set(key, new Date().toLocaleString());
         if (observed.size > 2000) observed.delete(observed.keys().next().value!);
     }

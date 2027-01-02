@@ -19165,7 +19165,7 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
                         equicord.storage.set("request", req);
                         if (req.url.endsWith("/empty")) return { body: [] };
                         if (req.query.type === 0) return { body: Array.from({length: 7}, (_, i) => ({ id: String(33 + i), username: "person" + i })) };
-                        return { body: [{id:"33", username:"tester"}] };
+                        return { body: [{id:"33", username:"tester", global_name:"Display"}] };
                     }
                 },
                 ui: {
@@ -19226,10 +19226,13 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
             .unwrap()
             .starts_with("person0 · ")
     );
-    settings_model::set("plugins.ReactionTimestamps.enabled", false);
     assert_eq!(stack["avatarOverlap"], 6);
     assert_eq!(stack["children"][0]["action"], "user:33");
     assert_eq!(stack["children"][0]["children"][0]["type"], "avatar");
+    rig.after(
+        "MESSAGE_REACTION_ADD",
+        r#"{"channel_id":"11","message_id":"22","emoji":{"name":"qa","id":"44"},"user_id":"33","burst":true}"#,
+    );
     rig.after(
         "equicord:extension-action",
         &json!({
@@ -19245,7 +19248,9 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
     let row = &result["body"]["children"][0]["children"];
     assert_eq!(row[0]["type"], "avatar");
     assert_eq!(row[1]["type"], "user_mention");
-    assert_eq!(row[1]["name"], "tester");
+    assert_eq!(row[1]["name"], "Display");
+    assert!(row[2]["text"].as_str().unwrap().starts_with("tester at "));
+    settings_model::set("plugins.ReactionTimestamps.enabled", false);
     rig.disable("WhoReacted");
 }
 
@@ -29822,6 +29827,20 @@ fn reaction_timestamps_only_show_observed_reactions_still_on_the_message() {
     assert_eq!(rows[0]["children"][1]["userId"], "3");
     let detail = rows[0]["children"][2]["text"].as_str().unwrap();
     assert!(!detail.strip_prefix(":star: · ").unwrap().is_empty());
+    rig.after(
+        "MESSAGE_REACTION_ADD",
+        r#"{"channel_id":"7","message_id":"8","user_id":"3","emoji":{"name":"star","id":"45"},"member":{"user":{"id":"3","global_name":"Display","username":"reactor"}}}"#,
+    );
+    let updated = rig.storage("ReactionTimestamps");
+    let rows = updated["body"]["children"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["children"][1]["name"], "Display");
+    assert!(
+        rows[0]["children"][2]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with(":star: · reactor at ")
+    );
     rig.after("MESSAGE_DELETE_BULK", r#"{"channel_id":"7","ids":["8","10"]}"#);
     assert_eq!(
         rig.storage("ReactionTimestamps")["body"]["text"],
