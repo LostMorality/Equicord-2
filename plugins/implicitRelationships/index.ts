@@ -242,6 +242,7 @@ definePlugin({
             panel = undefined;
         },
         RELATIONSHIP_ADD: refresh,
+        RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
         GUILD_MEMBERS_CHUNK({ members, nonce }) {
             if (!lookupNonce || nonce !== lookupNonce || !Array.isArray(members) || !missing.size) return;

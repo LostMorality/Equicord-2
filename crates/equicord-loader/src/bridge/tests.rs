@@ -19136,6 +19136,7 @@ fn no_f1_only_cancels_the_plain_help_key_while_enabled() {
 fn implicit_relationships_filters_and_ranks_cached_users() {
     const NAME: &str = "ImplicitRelationships";
     let mut rig = Rig::new();
+    crate::api::state::reset();
     settings_model::set("plugins.ImplicitRelationships.enabled", true);
     let (_, code) = BUILTIN
         .iter()
@@ -19151,7 +19152,7 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
                 ...equicord,
                 stores: {
                     ...equicord.stores, me: () => ({ id: "99" }), guilds: () => [],
-                    relationship: id => id === "3" ? { type: 1 } : undefined,
+                    relationship: id => id === "3" ? { type: 1 } : equicord.stores.relationship(id),
                     user: id => id === "4" ? undefined : { username: id === "1" ? "Alice" : "Bob" }
                 },
                 RestAPI: { async get(req) {
@@ -19196,6 +19197,11 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
     assert_eq!(ids(&state), ["2", "1"]);
     rig.after("find-user", r#"{"query":"alice"}"#);
     assert_eq!(ids(&rig.storage(NAME)), ["1"]);
+    let blocked = r#"{"id":"1","type":2}"#;
+    crate::api::state::ingest("RELATIONSHIP_UPDATE", blocked);
+    rig.after("RELATIONSHIP_UPDATE", blocked);
+    assert!(ids(&rig.storage(NAME)).is_empty());
+    crate::api::state::reset();
     rig.after("READY", r#"{"user":{"id":"100"}}"#);
     assert_eq!(rig.storage(NAME)["closed"], true);
     toolbox_click(plugin, "Implicit Relationships");
