@@ -72,6 +72,9 @@ export function memberRoleEvents(
             if (updateMembers(guild_id, undefined, added_members)) refresh();
         },
         GUILD_CREATE: clearGuild,
+        GUILD_UPDATE({ roles, partial_updates }) {
+            if (Array.isArray(roles) || Array.isArray(partial_updates?.roles)) refreshRoles();
+        },
         GUILD_DELETE: clearGuild,
         GUILD_MEMBER_ADD: memberChanged,
         GUILD_MEMBER_UPDATE: memberChanged,

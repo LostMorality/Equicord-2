@@ -193,7 +193,7 @@ definePlugin({
     gateway: {
         ...memberRoleEvents(refreshTags),
         GUILD_UPDATE(data) {
-            if (data.owner_id) refreshTags();
+            if (data.owner_id || Array.isArray(data.roles) || Array.isArray(data.partial_updates?.roles)) refreshTags();
         },
         CHANNEL_UPDATE(data) {
             if (data.permission_overwrites) refreshTags();

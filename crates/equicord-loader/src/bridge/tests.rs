@@ -21379,9 +21379,12 @@ fn mention_avatars_refresh_role_icons_without_role_colors() {
     for (event, name, icon) in [
         ("GUILD_ROLE_CREATE", "Admin", "shield"),
         ("GUILD_ROLE_UPDATE", "Staff", "star"),
+        ("GUILD_UPDATE", "Helpers", "badge"),
         ("GUILD_ROLE_DELETE", "102", ""),
     ] {
-        let data = if icon.is_empty() {
+        let data = if event == "GUILD_UPDATE" {
+            json!({"id":"300","roles":[{"id":"102","name":name,"icon":icon}]})
+        } else if icon.is_empty() {
             json!({"guild_id":"300","role_id":"102"})
         } else {
             json!({"guild_id":"300","role":{"id":"102","name":name,"icon":icon}})
@@ -29367,6 +29370,12 @@ fn more_user_tags_combines_bot_and_role_badges_and_clears_the_header_rule() {
         let change = json!({"guild_id":"55","role":{"id":"77","permissions":permissions}}).to_string();
         state::ingest("GUILD_ROLE_UPDATE", &change);
         rig.after("GUILD_ROLE_UPDATE", &change);
+        assert_eq!(badges(&mut rig), [json!("BOT"), json!(label)]);
+    }
+    for (permissions, label) in [("8", "Admin"), ("8192", "Helper")] {
+        let guild = json!({"id":"55","roles":[{"id":"55","permissions":"0"},{"id":"77","permissions":permissions}]});
+        state::ingest("GUILD_UPDATE", &guild.to_string());
+        rig.after("GUILD_UPDATE", &guild.to_string());
         assert_eq!(badges(&mut rig), [json!("BOT"), json!(label)]);
     }
     settings_model::set(hide, true);
