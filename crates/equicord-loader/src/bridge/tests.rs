@@ -30957,27 +30957,34 @@ fn custom_timestamps_match_iso_week_boundaries_and_fractional_seconds() {
     let key = "plugins.CustomTimestamps.formats";
     settings_model::put(
         key,
-        json!({"cozyFormat": r"GGGG-[W]WW-E W Wo Q Qo Mo DDD DDDD DDDo d do e S SS SSS SSSSSSSSS [S] \M gggg gg ww w wo [w]", "tooltipFormat": r"Y YYYYY YYYYYY NNNN yo Hmm Hmmss hmm hmmss [Hmm] \Hmm"}),
+        json!({
+            "cozyFormat": r"GGGG-[W]WW-E W Wo Q Qo Mo DDD DDDD DDDo d do e S SS SSS SSSSSSSSS [S] \M gggg gg ww w wo [w]",
+            "tooltipFormat": r"Y YYYYY YYYYYY NNNN yo Hmm Hmmss hmm hmmss [Hmm] \Hmm",
+            "ariaLabelFormat": r"GGGGG/ggggg z[local]zz \GGGGG [z]"
+        }),
     );
     rig.builtin("CustomTimestamps");
-    for (id, timestamp, expected, tooltip) in [
+    for (id, timestamp, expected, tooltip, aria) in [
         (
             322,
             "2024-12-31T12:34:56.078",
             "2025-W01-2 1 1st 4 4th 12th 366 366 366th 2 2nd 2 0 07 078 078000000 S M 2025 25 01 1 1st w",
             "2024 02024 +002024 Anno Domini 2024th 1234 123456 1234 123456 Hmm Hmm",
+            "02025/02025 local GGGGG z",
         ),
         (
             323,
             "2024-03-01T00:04:05.906",
             "2024-W09-5 9 9th 1 1st 3rd 61 061 61st 5 5th 5 9 90 906 906000000 S M 2024 24 09 9 9th w",
             "2024 02024 +002024 Anno Domini 2024th 004 00405 1204 120405 Hmm Hmm",
+            "02024/02024 local GGGGG z",
         ),
         (
             324,
             "2023-01-01T17:04:05.015",
             "2022-W52-7 52 52nd 1 1st 1st 1 001 1st 0 0th 0 0 01 015 015000000 S M 2023 23 01 1 1st w",
             "2023 02023 +002023 Anno Domini 2023rd 1704 170405 504 50405 Hmm Hmm",
+            "02022/02023 local GGGGG z",
         ),
     ] {
         let data = json!({"id":id.to_string(),"channel_id":"123","timestamp":timestamp});
@@ -30989,6 +30996,7 @@ fn custom_timestamps_match_iso_week_boundaries_and_fractional_seconds() {
         let time = message_accessories::custom_timestamp(123, id).unwrap();
         assert_eq!(time.text, expected);
         assert_eq!(time.tooltip, tooltip);
+        assert_eq!(time.aria_label, aria);
     }
     settings_model::remove(key);
 }
