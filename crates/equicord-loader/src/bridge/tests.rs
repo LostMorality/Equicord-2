@@ -15227,6 +15227,19 @@ fn message_translate_switches_display_modes_without_rewriting_history() {
 }
 
 #[test]
+fn valid_user_only_offers_visible_mentions() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("ValidUser");
+    let message = json!({"content":r"`<@100000000000000001>` ||<@100000000000000002>|| \<@!100000000000000003> ```<@100000000000000004>``` \\<@!848339671629299742>"});
+    let node = rig.message_accessory("ValidUser", 10, 11, message);
+    assert_eq!(node["children"].as_array().unwrap().len(), 1);
+    assert_eq!(node["children"][0]["action"], "848339671629299742");
+    state::reset();
+}
+
+#[test]
 fn valid_user_resolves_one_mention_across_history_and_skips_edited_messages() {
     use crate::api::state;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15268,7 +15281,7 @@ fn valid_user_resolves_one_mention_across_history_and_skips_edited_messages() {
     assert_eq!(CALLS.load(Ordering::Relaxed), 0);
     state::ingest(
         "MESSAGE_UPDATE",
-        &json!({"channel_id":channel.to_string(),"id":(id+1).to_string(),"content":"edited","mentions":[]}).to_string(),
+        &json!({"channel_id":channel.to_string(),"id":(id+1).to_string(),"content":format!("`<@{user}>`"),"mentions":[]}).to_string(),
     );
     rig.after("equicord:mention-hover", &json!({"userId":user}).to_string());
     rig.pump();

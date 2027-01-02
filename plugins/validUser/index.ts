@@ -4,6 +4,7 @@ import { RestAPI } from "@api/RestAPI";
 import { MessageStore, UserStore } from "@api/Stores";
 import { getCachedUser } from "@api/Users";
 import { Devs } from "@utils/constants";
+import { CODE_OR_SPOILER } from "@utils/inlineMarkdown";
 import { cacheMentionUser } from "@utils/native";
 import definePlugin from "@utils/types";
 
@@ -65,6 +66,11 @@ function resolveCachedUser(id: string): Record<string, any> | undefined {
     return undefined;
 }
 
+function visibleContent(content?: string) {
+    if (typeof content !== "string" || !content.includes("<@")) return "";
+    return content.replace(/\\./g, " ").replace(CODE_OR_SPOILER, " ");
+}
+
 async function nextMention() {
     if (timer !== undefined || active) return;
     const id = queue.shift();
@@ -94,7 +100,9 @@ async function nextMention() {
         }
         for (const [messageId, channelId] of sources.get(id) ?? []) {
             const message = MessageStore.getMessage(channelId, messageId);
-            if (!message?.content?.includes(`<@${id}>`) && !message?.content?.includes(`<@!${id}>`)) continue;
+            if (!message) continue;
+            const content = visibleContent(message.content);
+            if (!content.includes(`<@${id}>`) && !content.includes(`<@!${id}>`)) continue;
             const mentions = [...(message.mentions ?? [])];
             const index = mentions.findIndex(u => u?.id === id);
             if (index >= 0 && mentions[index].username) continue;
@@ -127,7 +135,8 @@ function resume() {
 }
 
 function hydrateMentions(msg: Record<string, any>, unresolved?: Set<string>): boolean {
-    if (typeof msg?.content !== "string" || !msg.content.includes("<@")) return false;
+    const content = visibleContent(msg?.content);
+    if (!content) return false;
     const existing = new Set<string>();
     if (Array.isArray(msg.mentions)) {
         for (const u of msg.mentions) {
@@ -140,7 +149,7 @@ function hydrateMentions(msg: Record<string, any>, unresolved?: Set<string>): bo
     let changed = false;
     MENTION_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = MENTION_RE.exec(msg.content)) !== null) {
+    while ((m = MENTION_RE.exec(content)) !== null) {
         const id = m[1];
         if (existing.has(id)) continue;
         const cached = resolveCachedUser(id);
