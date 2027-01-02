@@ -7920,6 +7920,23 @@ fn i_love_spam_preserves_high_flags_and_scrubs_cached_replies() {
     let high = (1u64 << 61) | 4;
     let member = json!({"user":{"id":"201","public_flags":(high | (1 << 20)).to_string()}});
     for (event, data, path) in [
+        ("RELATIONSHIP_UPDATE", member.clone(), ""),
+        ("PASSIVE_UPDATE_V1", json!({"members":[member]}), "/members/0"),
+        (
+            "PASSIVE_UPDATE_V2",
+            json!({"updated_members":[member]}),
+            "/updated_members/0",
+        ),
+        (
+            "PASSIVE_UPDATE_V2",
+            json!({"updated_voice_states":[{"member":member}]}),
+            "/updated_voice_states/0/member",
+        ),
+        (
+            "READY_SUPPLEMENTAL",
+            json!({"guilds":[{"voice_states":[{"member":member}]}]}),
+            "/guilds/0/voice_states/0/member",
+        ),
         ("MESSAGE_REACTION_ADD", json!({"member":member}), "/member"),
         (
             "THREAD_MEMBERS_UPDATE",

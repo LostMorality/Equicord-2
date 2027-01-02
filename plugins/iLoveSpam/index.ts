@@ -81,6 +81,11 @@ function scrubGuild(data: any): boolean {
 
 function scrubMerged(data: any): boolean {
     let changed = scrubMembers(data?.merged_presences?.friends);
+    if (Array.isArray(data?.guilds)) {
+        for (const guild of data.guilds) {
+            if (scrubGuild(guild)) changed = true;
+        }
+    }
     for (const groups of [data?.merged_members, data?.merged_presences?.guilds]) {
         if (!Array.isArray(groups)) continue;
         for (const group of groups) {
@@ -125,6 +130,9 @@ definePlugin({
         RELATIONSHIP_ADD(data: any) {
             if (clearSpammerFlag(data?.user)) return data;
         },
+        RELATIONSHIP_UPDATE(data: any) {
+            if (clearSpammerFlag(data?.user)) return data;
+        },
         CHANNEL_CREATE(data: any) {
             if (scrubUsers(data?.recipients)) return data;
         },
@@ -142,6 +150,12 @@ definePlugin({
         },
         GUILD_CREATE(data: any) {
             if (scrubGuild(data)) return data;
+        },
+        PASSIVE_UPDATE_V1(data: any) {
+            if (scrubGuild(data)) return data;
+        },
+        PASSIVE_UPDATE_V2(data: any) {
+            if (scrubGuild({ members: data?.updated_members, voice_states: data?.updated_voice_states })) return data;
         },
         GUILD_MEMBER_LIST_UPDATE(data: any) {
             if (!Array.isArray(data?.ops)) return;
@@ -180,11 +194,6 @@ definePlugin({
         READY(data: any) {
             let changed = scrubUsers(data?.users);
             if (scrubMerged(data)) changed = true;
-            if (Array.isArray(data?.guilds)) {
-                for (const g of data.guilds) {
-                    if (scrubGuild(g)) changed = true;
-                }
-            }
             if (Array.isArray(data?.private_channels)) {
                 for (const c of data.private_channels) {
                     if (scrubUsers(c?.recipients)) changed = true;
