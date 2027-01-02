@@ -13940,6 +13940,48 @@ fn message_link_tooltips_retry_server_errors_and_follow_compact_mode() {
 }
 
 #[test]
+fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    let plugin = "MessageLinkEmbeds";
+    let key = "plugins.MessageLinkEmbeds.automodEmbeds";
+    settings_model::put(key, json!("prefer"));
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":1}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        &json!({
+            "channel_id":"100000000000000010", "id":"100000000000000101",
+            "author":{"id":"1","username":"nobody"}, "content":"",
+            "attachments":[
+                {"content_type":"image/png","url":"https://media.discordapp.net/a.png","width":1000,"height":625},
+                {"content_type":"image/gif","url":"https://media.discordapp.net/b.gif","width":80,"height":60}
+            ],
+            "embeds":[{"type":"image","thumbnail":{"proxy_url":"https://media.discordapp.net/c.png","width":400,"height":600}}]
+        })
+        .to_string(),
+    );
+    rig.builtin(plugin);
+    let view = rig.message_accessory(
+        plugin,
+        100000000000000010,
+        100000000000000100,
+        json!({
+            "author":{"id":"848339671629299742"},
+            "content":"https://discord.com/channels/@me/100000000000000010/100000000000000101"
+        }),
+    );
+    settings_model::remove(key);
+    assert_valid_ui_node(&view, plugin);
+    let children = &view["children"][0]["children"];
+    assert_eq!(children[1]["type"], "image");
+    for (i, width, height) in [(1, 400, 250), (2, 80, 60), (3, 200, 300)] {
+        assert_eq!(children[i]["width"], width);
+        assert_eq!(children[i]["height"], height);
+    }
+}
+
+#[test]
 fn linked_previews_format_the_linked_messages_mentions_code_and_timestamps() {
     use crate::api::state;
     let mut rig = Rig::new();

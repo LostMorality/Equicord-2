@@ -18,7 +18,7 @@ interface CachedLinkedMsg {
     content: string;
     mentions: Record<string, any>[];
     timestamp?: string;
-    images: string[];
+    images: Map<string, { width: number; height: number }>;
     guildId: string;
     channelId: string;
     messageId: string;
@@ -75,11 +75,12 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
             if (image) media.push(image);
         }
     }
-    const images = new Set<string>();
+    const images = new Map<string, { width: number; height: number }>();
     for (const image of media) {
         const src = image.proxy_url ?? image.proxyURL ?? image.url;
         if (typeof src !== "string" || !/^https:\/\/(?:media\.discordapp\.net\/|cdn\.discordapp\.com\/attachments\/)/.test(src)) continue;
-        if (!src.includes("/SPOILER_")) images.add(src);
+        if (src.includes("/SPOILER_") || images.has(src)) continue;
+        images.set(src, { width: image.width, height: image.height });
         if (images.size === 10) break;
     }
 
@@ -96,7 +97,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
         content: typeof msg.content === "string" ? msg.content.replace(/\|\|[\s\S]*?(?:\|\||$)/g, "[spoiler]") : "",
         mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
         timestamp: typeof msg.timestamp === "string" ? msg.timestamp : undefined,
-        images: [...images],
+        images,
         guildId: typeof msg.guild_id === "string" ? msg.guild_id : fallbackGuildId,
         channelId: typeof msg.channel_id === "string" ? msg.channel_id : fallbackChannelId,
         messageId: String(msg.id),
@@ -195,15 +196,23 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         author.push({ type: "text", text: entry.authorName, weight: 600, size: 14 });
         const sent = new Date(entry.timestamp ?? NaN);
         if (!Number.isNaN(sent.getTime())) author.push({ type: "text", text: sent.toLocaleString(), color: "muted", size: 12 });
-        const text = entry.content || noContent(entry.attachmentsCount, entry.embedsCount);
+        const text = entry.content || (!entry.requiresRich && entry.images.size && entry.attachmentsCount <= entry.images.size
+            ? "" : noContent(entry.attachmentsCount, entry.embedsCount));
         const size = compact ? 13 : 14;
         const guildId = entry.guildId === "@me" ? undefined : entry.guildId;
         const children: Equicord.UiNode[] = [
             { type: "row", gap: 6, children: author },
-            messageMarkdown(text, guildId, entry.mentions, size),
         ];
-        for (const src of entry.images) {
-            children.push({ type: "image", src, width: compact ? 180 : 300, animated: /\.gif(?:[?#]|$)/i.test(src) });
+        if (text) children.push(messageMarkdown(text, guildId, entry.mentions, size));
+        for (const [src, { width, height }] of entry.images) {
+            const image: Equicord.UiNode = { type: "image", src, width: compact ? 180 : 300, animated: /\.gif(?:[?#]|$)/i.test(src) };
+            if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0) {
+                const limit = compact && width > height ? 400 : 300;
+                const scale = Math.min(1, limit / Math.max(width, height));
+                image.width = Math.max(1, Math.round(width * scale));
+                image.height = Math.max(1, Math.round(height * scale));
+            }
+            children.push(image);
         }
         const action = path + key;
         if (!compact && ancestors.length < 3 && entry.authorId) {
