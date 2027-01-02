@@ -20661,10 +20661,26 @@ fn whos_watching_uses_avatar_changes_from_the_stream_guild_only() {
     let rename = r#"{"guild_id":"20","user":{"id":"1","username":"nobody","global_name":"Renamed"},"avatar":"other"}"#;
     state::ingest("GUILD_MEMBER_UPDATE", rename);
     rig.after("GUILD_MEMBER_UPDATE", rename);
+    rig.after(
+        "STREAM_UPDATE",
+        r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":[]}"#,
+    );
+    rig.after(
+        "STREAM_UPDATE",
+        r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":["1"]}"#,
+    );
     let entry = crate::plugin_api::extensions::visible_for_slot("user_area")
         .into_iter()
         .find(|e| e.owner == "WhosWatching")
         .unwrap();
+    let message = r#"{"channel_id":"22","guild_id":"20","id":"99","author":{"id":"1","username":"nobody","global_name":"Reader"},"member":{"avatar":"other"}}"#;
+    state::ingest("MESSAGE_CREATE", message);
+    rig.after("MESSAGE_CREATE", message);
+    let updated = crate::plugin_api::extensions::visible_for_slot("user_area")
+        .into_iter()
+        .find(|e| e.owner == "WhosWatching")
+        .unwrap();
+    assert_eq!(updated.meta["tooltip"], "Spectators (1)\nReader");
     rig.click("user_area", "WhosWatching", "stream-viewers", json!({}));
     let list = OPENED.lock().unwrap().last().cloned().unwrap();
     rig.disable("WhosWatching");

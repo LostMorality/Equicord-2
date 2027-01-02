@@ -119,7 +119,6 @@ function update({ stream_key, viewer_ids }: Stream) {
     }
     if (Array.isArray(viewer_ids)) {
         const current = new Set(viewer_ids.filter(id => /^\d+$/.test(id) && id !== self));
-        for (const id of avatarChanges.keys()) if (!current.has(id)) avatarChanges.delete(id);
         viewers = [...current];
     }
     refresh();
@@ -127,12 +126,15 @@ function update({ stream_key, viewer_ids }: Stream) {
 
 function memberChanged(member: Record<string, any>, event: string) {
     const id = member.user?.id ?? member.user_id;
-    if (!viewers.includes(id)) return;
+    if (!id || !streamKey) return;
+    const watching = viewers.includes(id);
+    if (!watching && !avatarChanges.has(id)) return;
     if (streamKey.startsWith(`guild:${member.guild_id}:`)) {
         if (event === "GUILD_MEMBER_REMOVE") avatarChanges.set(id, null);
         else if (member.avatar === null || typeof member.avatar === "string") avatarChanges.set(id, member.avatar);
+        if (avatarChanges.size > 1000) avatarChanges.delete(avatarChanges.keys().next().value!);
     }
-    refresh();
+    if (watching) refresh();
 }
 
 definePlugin({
@@ -147,18 +149,20 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
+        MESSAGE_CREATE({ guild_id, author, member }) {
+            if (author?.id) memberChanged({ ...member, guild_id, user: author }, "MESSAGE_CREATE");
+        },
         GUILD_MEMBER_ADD: memberChanged,
         GUILD_MEMBER_UPDATE: memberChanged,
         GUILD_MEMBER_REMOVE: memberChanged,
         GUILD_MEMBERS_CHUNK({ guild_id, members }) {
-            if (!viewers.length || !Array.isArray(members)) return;
+            if (!streamKey || !Array.isArray(members)) return;
             const ids = new Set(viewers);
             let changed = false;
             for (const member of members) {
                 const id = member?.user?.id ?? member?.user_id;
-                if (!ids.has(id)) continue;
                 if (streamKey.startsWith(`guild:${guild_id}:`)) avatarChanges.delete(id);
-                changed = true;
+                if (ids.has(id)) changed = true;
             }
             if (changed) refresh();
         },
