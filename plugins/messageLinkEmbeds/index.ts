@@ -18,7 +18,7 @@ interface CachedLinkedMsg {
     authorAvatar?: string;
     content: string;
     componentText?: string[];
-    componentFiles?: string[];
+    files: string[];
     stickers: Equicord.UiNode[];
     mentions: Record<string, any>[];
     timestamp?: string;
@@ -75,13 +75,18 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     const embeds: Record<string, any>[] = Array.isArray(msg.embeds) ? msg.embeds : [];
     const components = componentPreview(msg);
     const componentText = components?.text.map(previewText);
-    const media = components ? [] : attachments.filter(a => {
-        if (!a || a.spoiler || a.filename?.startsWith?.("SPOILER_")) return false;
-        return a.content_type ? a.content_type.startsWith?.("image/") : /\.(png|jpe?g|gif|webp)$/i.test(a.filename ?? "");
-    });
+    const files = components?.files.map(file => file.filename) ?? [];
+    const media: Record<string, any>[] = [];
     if (components) {
         for (const image of components.media) {
             if (image.content_type?.startsWith?.("image/")) media.push(image);
+        }
+    } else {
+        for (const file of attachments) {
+            if (!file || file.spoiler || file.filename?.startsWith?.("SPOILER_")) continue;
+            const image = file.content_type ? file.content_type.startsWith?.("image/") : /\.(png|jpe?g|gif|webp)$/i.test(file.filename ?? "");
+            if (image) media.push(file);
+            else if (typeof file.filename === "string" && file.filename && files.length < 10) files.push(file.filename);
         }
     }
     const stickers: Equicord.UiNode[] = [];
@@ -133,7 +138,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
         content: previewText(msg.content),
         componentText,
         stickers,
-        componentFiles: components?.files.map(file => file.filename),
+        files,
         embedText,
         mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
         timestamp: typeof msg.timestamp === "string" ? msg.timestamp : undefined,
@@ -255,8 +260,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         if (!Number.isNaN(sent.getTime())) author.push({ type: "text", text: sent.toLocaleString(), color: "muted", size: 12 });
         const imageOnly = !entry.requiresRich && entry.images.size && entry.attachmentsCount <= entry.images.size;
         const components = compact ? undefined : entry.componentText;
-        const hasBody = components ? components.length || entry.componentFiles?.length || entry.images.size
-            : imageOnly || (!compact && (entry.embedText.length || entry.stickers.length));
+        const hasBody = imageOnly || (!compact && (components?.length || entry.files.length || entry.images.size || entry.embedText.length || entry.stickers.length));
         const text = entry.content || (hasBody ? "" : noContent(entry.attachmentsCount, entry.embedsCount));
         const size = compact ? 13 : 14;
         const guildId = entry.guildId === "@me" ? undefined : entry.guildId;
@@ -266,7 +270,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         if (text) children.push(messageMarkdown(text, guildId, entry.mentions, size));
         if (!compact) {
             for (const content of components ?? []) children.push(messageMarkdown(content, guildId, entry.mentions, size));
-            for (const text of entry.componentFiles ?? []) children.push({ type: "text", text, size });
+            for (const text of entry.files) children.push({ type: "text", text, size });
             children.push(...entry.stickers);
             for (const { title, description } of entry.embedText) {
                 const body: Equicord.UiNode[] = [];

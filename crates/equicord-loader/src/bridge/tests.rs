@@ -15462,6 +15462,40 @@ fn linked_previews_only_show_visible_component_text_and_media_in_rich_mode() {
 }
 
 #[test]
+fn linked_previews_list_visible_files_without_exposing_spoiler_names() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    let plugin = "MessageLinkEmbeds";
+    let key = "plugins.MessageLinkEmbeds.automodEmbeds";
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":1}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"100000000000000010","id":"100000000000000101","author":{"id":"1","username":"nobody"},
+            "attachments":[{"filename":"notes.txt","content_type":"text/plain"},
+                {"filename":"SPOILER_secret.txt"},{"filename":"secret.pdf","spoiler":true}]}"#,
+    );
+    settings_model::put(key, json!("prefer"));
+    rig.builtin(plugin);
+    let source = json!({"author":{"id":"848339671629299742"},"content":"https://discord.com/channels/@me/100000000000000010/100000000000000101"});
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000100, source.clone());
+    assert_valid_ui_node(&view, plugin);
+    assert!(!view.to_string().contains("secret"));
+    assert_eq!(view["children"][0]["children"][1]["text"], "notes.txt");
+    settings_model::put(key, json!("always"));
+    rig.engine.handle(Task::Setting(key.to_owned()));
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);
+    settings_model::remove(key);
+    assert_eq!(
+        view["children"][0]["children"][1]["text"],
+        "[no content, 3 attachments]"
+    );
+    assert!(!view.to_string().contains("notes.txt"));
+    state::reset();
+}
+
+#[test]
 fn linked_previews_show_stickers_only_in_rich_mode() {
     use crate::api::state;
 
@@ -15586,10 +15620,11 @@ fn linked_previews_format_the_linked_messages_mentions_code_and_timestamps() {
     assert_eq!(spans[6]["text"], "<@7>");
     assert_eq!(spans[7]["type"], "markdown");
     assert_eq!(spans[7]["text"], " at <t:1798000000:t> [spoiler]");
-    assert!(!view.to_string().contains("clip.png"));
+    assert_eq!(view["children"][0]["children"][2]["text"], "clip.png");
+    assert!(!view.to_string().contains("https://media.discordapp.net/clip.png"));
     assert!(!view.to_string().contains("secret.png"));
     assert_eq!(
-        view["children"][0]["children"][2]["src"],
+        view["children"][0]["children"][3]["src"],
         "https://media.discordapp.net/photo"
     );
     state::ingest(
