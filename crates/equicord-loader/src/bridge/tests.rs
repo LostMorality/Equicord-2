@@ -25026,7 +25026,10 @@ fn gif_collections_move_and_send_the_selected_gif_from_the_picker() {
             composer: {insertText(text) { equicord.storage.set("draft", text); }},
             dataStore: {
                 ...equicord.dataStore,
-                get: async () => [{name:"gc:A",gifs:[{src:"https://example.org/a.mp4",thumbnail:"https://example.org/poster.png",url:"https://example.org/share"}]},{name:"gc:B",gifs:[]}],
+                get: async () => [
+                    {name:"gc:A",gifs:[{src:"https://example.org/a.mp4",thumbnail:"https://example.org/poster.png",url:"https://example.org/share"}]},
+                    {name:"gc:B",gifs:["https://example.org/older.gif"]}
+                ],
                 set: async (_, cols) => equicord.storage.set("collections", cols)
             },
             ui: {...equicord.ui, modals: {...equicord.ui.modals, open(options) {
@@ -25076,11 +25079,15 @@ fn gif_collections_move_and_send_the_selected_gif_from_the_picker() {
         assert_eq!(stored[key]["animated"], true);
     }
     assert_eq!(
-        stored["collections"][1]["gifs"][0]["thumbnail"],
+        stored["collections"][1]["gifs"][1]["thumbnail"],
         "https://example.org/poster.png"
     );
     assert_eq!(stored["collections"][0]["gifs"], json!([]));
-    assert_eq!(stored["collections"][1]["gifs"][0]["src"], "https://example.org/a.mp4");
+    assert_eq!(
+        stored["collections"][1]["gifs"][0]["src"],
+        "https://example.org/older.gif"
+    );
+    assert_eq!(stored["collections"][1]["gifs"][1]["src"], "https://example.org/a.mp4");
     settings_model::set("plugins.GifPaste.enabled", true);
     rig.after(
         "equicord:extension-action",
@@ -25882,6 +25889,81 @@ fn gif_collections_copy_keeps_the_original_and_uses_a_distinct_id() {
     }
     settings_model::put("plugins.GifCollections.collectionsSortType", json!(1));
     rig.disable(NAME);
+}
+
+#[test]
+fn gif_collections_refreshes_only_the_open_folder_and_shares_pending_requests() {
+    use crate::plugin_api::extensions::visible_for_slot;
+
+    let mut rig = Rig::new();
+    let plugin = "GifCollections";
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name GifCollections\n"))
+        .unwrap();
+    settings_model::set("plugins.GifCollections.enabled", true);
+    rig.load(
+        plugin,
+        &[
+            "((equicord) => {\n",
+            code,
+            r#"
+        })({
+            ...equicord,
+            stores: {...equicord.stores, frecency: () => ({})},
+            dataStore: {...equicord.dataStore,
+                get: async () => [
+                    {name:"gc:A",gifs:["https://cdn.discordapp.com/attachments/1/2/a.gif?ex=1"]},
+                    {name:"gc:B",gifs:["https://cdn.discordapp.com/attachments/1/3/b.gif?ex=1"]}
+                ],
+                set: async (_, value) => equicord.storage.set("saved", value)
+            },
+            RestAPI: {post({body}) {
+                const urls = body.attachment_urls;
+                equicord.storage.set("requests", [...(equicord.storage.get("requests") ?? []), urls]);
+                return new Promise(resolve => equicord.gateway.on("test:refresh", () => {
+                    const refreshed_urls = urls.map(original => ({original, refreshed:original.replace("ex=1","ex=ffffffff")}));
+                    resolve({ok:true, body:{refreshed_urls}});
+                }));
+            }}
+        });
+        "#,
+        ]
+        .concat(),
+    );
+    rig.pump();
+    let click = |rig: &mut Rig, action: &str| {
+        rig.after(
+            "equicord:extension-action",
+            &json!({"slot":"expression_picker","owner":plugin,"id":"gif-collections","action":action}).to_string(),
+        );
+        rig.pump();
+    };
+    click(&mut rig, "open");
+    assert!(rig.storage(plugin)["requests"].is_null());
+    let picker = || {
+        visible_for_slot("expression_picker")
+            .into_iter()
+            .find(|entry| entry.owner == plugin)
+            .unwrap()
+            .meta
+    };
+    click(&mut rig, picker()["categories"][0]["action"].as_str().unwrap());
+    click(&mut rig, "open");
+    assert_eq!(
+        rig.storage(plugin)["requests"],
+        json!([["https://cdn.discordapp.com/attachments/1/2/a.gif?ex=1"]])
+    );
+    rig.after("test:refresh", "{}");
+    rig.pump();
+    assert_eq!(
+        picker()["items"][0]["src"],
+        "https://cdn.discordapp.com/attachments/1/2/a.gif?ex=ffffffff"
+    );
+    assert_eq!(
+        rig.storage(plugin)["saved"][1]["gifs"][0]["url"],
+        "https://cdn.discordapp.com/attachments/1/3/b.gif?ex=1"
+    );
 }
 
 #[test]
