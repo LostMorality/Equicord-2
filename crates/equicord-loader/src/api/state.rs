@@ -1248,25 +1248,43 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             {
                 members.remove(&user);
             }
+            if let Some(uid) = member_user_id(&data)
+                && let Some(raw) = data["guild_id"].as_str().and_then(|id| state.guilds.get_mut(id))
+                && let Ok(mut guild) = serde_json::from_str::<Value>(raw)
+                && let Some(members) = guild["members"].as_array_mut()
+            {
+                let count = members.len();
+                members.retain(|member| member_user_id(member) != Some(uid));
+                if members.len() != count {
+                    *raw = compact(&guild);
+                }
+            }
         }
         "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" => {
             record_member_avatar(state, data["guild_id"].as_str(), &data, None);
             if data["user"]["username"].is_string() {
                 record_user(state, &data["user"]);
             }
-            let uid = data.get("user").and_then(|u| u.get("id")).and_then(Value::as_str);
-            if uid.is_some()
-                && uid == state.me_id.as_deref()
-                && let Some(gid) = data.get("guild_id").and_then(Value::as_str)
+            if let Some(uid) = member_user_id(&data)
+                && (Some(uid) == state.me_id.as_deref() || event == "GUILD_MEMBER_ADD")
+                && let Some(gid) = data["guild_id"].as_str()
                 && let Some(raw) = state.guilds.get_mut(gid)
                 && let Ok(mut g) = serde_json::from_str::<Value>(raw)
                 && let Some(members) = g.get_mut("members").and_then(Value::as_array_mut)
             {
-                let mut me = data.clone();
-                if let Some(fields) = me.as_object_mut() {
+                let mut member = data.clone();
+                if let Some(fields) = member.as_object_mut() {
                     fields.remove("guild_id");
                 }
-                put_self_member(members, me);
+                if Some(uid) == state.me_id.as_deref() {
+                    put_self_member(members, member);
+                } else if let Some(existing) = members.iter_mut().find(|row| member_user_id(row) == Some(uid)) {
+                    *existing = member;
+                } else if members.len() < MAX_GUILD_MEMBERS {
+                    members.push(member);
+                } else {
+                    return;
+                }
                 *raw = compact(&g);
             }
         }
@@ -3624,6 +3642,30 @@ mod tests {
                 { "user_id": "390884143749136386", "user": { "id": "390884143749136386" }, "roles": ["6000"] },
                 { "user_id": "1", "roles": [] }
             ])
+        );
+        reset();
+    }
+
+    #[test]
+    fn guild_members_follow_departures_and_rejoins_in_their_own_server() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest(
+            "READY",
+            r#"{"guilds":[{"id":"10","members":[{"user_id":"1"}]},{"id":"11","members":[{"user_id":"1"}]}]}"#,
+        );
+        ingest("GUILD_MEMBER_REMOVE", r#"{"guild_id":"10","user":{"id":"1"}}"#);
+        assert_eq!(query("guild", "10", "")["members"], json!([]));
+        assert_eq!(query("guild", "11", "")["members"], json!([{"user_id":"1"}]));
+        for _ in 0..2 {
+            ingest(
+                "GUILD_MEMBER_ADD",
+                r#"{"guild_id":"10","user":{"id":"1"},"roles":["12"]}"#,
+            );
+        }
+        assert_eq!(
+            query("guild", "10", "")["members"],
+            json!([{"user":{"id":"1"},"roles":["12"]}])
         );
         reset();
     }
