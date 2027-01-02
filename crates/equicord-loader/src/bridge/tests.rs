@@ -6649,6 +6649,50 @@ fn blur_nsfw_uses_the_destination_thread_for_forwarded_media() {
 }
 
 #[test]
+fn client_side_block_filters_passive_members_and_voice_states_by_guild() {
+    let mut rig = Rig::new();
+    let users = "plugins.ClientSideBlock.usersToBlock";
+    let excluded = "plugins.ClientSideBlock.guildBlackList";
+    let voice = "plugins.ClientSideBlock.hideVc";
+    settings_model::put(users, json!("1"));
+    settings_model::put(excluded, json!("12"));
+    settings_model::set(voice, true);
+    rig.builtin("ClientSideBlock");
+    for (event, members, voices) in [
+        ("PASSIVE_UPDATE_V1", "members", "voice_states"),
+        ("PASSIVE_UPDATE_V2", "updated_members", "updated_voice_states"),
+    ] {
+        let mut payload = json!({
+            "guild_id":"11",
+            "channels":[{"id":"21","last_message_id":"31"}],
+            (members):[{"user_id":"1"},{"user_id":"848339671629299742"}],
+            (voices):[{"user_id":"1","channel_id":"21"},{"user_id":"848339671629299742","channel_id":"21"}]
+        });
+        let Some(Verdict::Replace(data)) = rig.before(event, &payload.to_string()) else {
+            panic!("missing filtered {event}");
+        };
+        let filtered: Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(filtered[members], json!([payload[members][1]]));
+        assert_eq!(filtered[voices], json!([payload[voices][1]]));
+        assert_eq!(filtered["channels"], payload["channels"]);
+        settings_model::set(voice, false);
+        let Some(Verdict::Replace(data)) = rig.before(event, &payload.to_string()) else {
+            panic!("missing filtered {event} members");
+        };
+        let filtered: Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(filtered[members], json!([payload[members][1]]));
+        assert_eq!(filtered[voices], payload[voices]);
+        settings_model::set(voice, true);
+        payload["guild_id"] = json!("12");
+        assert!(matches!(rig.before(event, &payload.to_string()), Some(Verdict::Pass)));
+    }
+    rig.disable("ClientSideBlock");
+    for key in [users, excluded, voice] {
+        settings_model::remove(key);
+    }
+}
+
+#[test]
 fn client_side_block_history_respects_guild_filters_and_unload() {
     use crate::api::state;
 

@@ -135,6 +135,12 @@ function filterUsers(container: any, key: string | number, guildId?: string): bo
     return true;
 }
 
+function filterPassive(data: Record<string, any>, members: string, voices: string) {
+    const changed = filterUsers(data, members, data.guild_id);
+    if (settings.store.hideVc && filterUsers(data, voices, data.guild_id)) return data;
+    if (changed) return data;
+}
+
 function filterGuildPayload(g: Record<string, any>): boolean {
     if (!g || typeof g !== "object") return false;
     const guildId = g.guild_id ?? g.id;
@@ -333,6 +339,12 @@ definePlugin({
         },
         READY_SUPPLEMENTAL(data: Record<string, any>) {
             if (data && filterReady(data)) return data;
+        },
+        PASSIVE_UPDATE_V1(data) {
+            return filterPassive(data, "members", "voice_states");
+        },
+        PASSIVE_UPDATE_V2(data) {
+            return filterPassive(data, "updated_members", "updated_voice_states");
         },
         GUILD_MEMBERS_CHUNK(data: Record<string, any>) {
             if (filterGuildPayload(data)) return data;
