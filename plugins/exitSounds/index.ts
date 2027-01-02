@@ -14,6 +14,28 @@ let selfDeaf = false;
 let serverDeaf = false;
 let disconnect: { sent: boolean; } | undefined;
 
+function updateVoice(vs?: { channel_id?: string | null; self_deaf?: boolean; deaf?: boolean }) {
+    const nextChannel = typeof vs?.channel_id === "string" ? vs.channel_id : null;
+    if (currentVoiceChannel !== nextChannel) disconnect = undefined;
+    currentVoiceChannel = nextChannel;
+    selfDeaf = Boolean(vs?.self_deaf);
+    serverDeaf = Boolean(vs?.deaf);
+}
+
+function syncVoice() {
+    updateVoice(selfId ? VoiceStateStore.getVoiceStateForUser(selfId) : undefined);
+}
+
+function passiveVoice(data: Record<string, any>, event: string) {
+    if (!selfId) return;
+    const states = event === "PASSIVE_UPDATE_V1" ? data.voice_states : data.updated_voice_states;
+    if (Array.isArray(states) && states.some(vs => vs?.user_id === selfId)) {
+        syncVoice();
+    } else if (currentVoiceChannel && !VoiceStateStore.getVoiceStateForUser(selfId)) {
+        updateVoice();
+    }
+}
+
 type Sound = { sound_id?: string; guild_id?: string };
 type SoundList = { id?: string; guild_id?: string; soundboard_sounds?: Sound[] };
 const guildSounds = new Map<string, Set<string>>();
@@ -298,14 +320,8 @@ definePlugin({
     },
 
     start() {
-        const me = UserStore.getCurrentUser();
-        if (typeof me?.id === "string") {
-            selfId = me.id;
-            const vs = VoiceStateStore.getVoiceStateForUser(selfId);
-            currentVoiceChannel = typeof vs?.channel_id === "string" ? vs.channel_id : null;
-            selfDeaf = Boolean(vs?.self_deaf);
-            serverDeaf = Boolean(vs?.deaf);
-        }
+        selfId = UserStore.getCurrentUser()?.id ?? null;
+        syncVoice();
     },
 
     stop() {
@@ -361,25 +377,19 @@ definePlugin({
             guildSounds.clear();
             for (const guild of data.guilds ?? []) recordSounds(guild);
             disconnect = undefined;
-            if (typeof data?.user?.id === "string") {
-                selfId = data.user.id;
-                const vs = VoiceStateStore.getVoiceStateForUser(selfId);
-                currentVoiceChannel = typeof vs?.channel_id === "string" ? vs.channel_id : null;
-                selfDeaf = Boolean(vs?.self_deaf);
-                serverDeaf = Boolean(vs?.deaf);
-            }
+            selfId = data.user?.id ?? null;
+            syncVoice();
         },
+        READY_SUPPLEMENTAL: syncVoice,
+        PASSIVE_UPDATE_V1: passiveVoice,
+        PASSIVE_UPDATE_V2: passiveVoice,
         VOICE_STATE_UPDATE(vs: { user_id?: string; channel_id?: string | null; self_deaf?: boolean; deaf?: boolean; }) {
             if (!selfId) {
                 const me = UserStore.getCurrentUser();
                 if (typeof me?.id === "string") selfId = me.id;
             }
             if (!selfId || vs?.user_id !== selfId) return;
-            const nextChannel = typeof vs.channel_id === "string" ? vs.channel_id : null;
-            if (currentVoiceChannel !== nextChannel) disconnect = undefined;
-            currentVoiceChannel = nextChannel;
-            selfDeaf = Boolean(vs.self_deaf);
-            serverDeaf = Boolean(vs.deaf);
+            updateVoice(vs);
         },
     },
 });

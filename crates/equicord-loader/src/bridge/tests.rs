@@ -11556,7 +11556,10 @@ fn voice_stats_ends_the_old_session_on_ready_and_resumes_from_its_voice_states()
 
 #[test]
 fn exit_sounds_waits_for_playback_and_cancels_stale_disconnects() {
+    use crate::api::state;
+
     let mut rig = Rig::new();
+    state::reset();
     let plugin = "ExitSounds";
     let (_, code) = BUILTIN
         .iter()
@@ -11580,7 +11583,7 @@ fn exit_sounds_waits_for_playback_and_cancels_stale_disconnects() {
             code,
             r#"
         })({...equicord,
-            stores:{...equicord.stores,me:()=>({id:"100"}),voiceState:()=>null},
+            stores:{...equicord.stores,me:()=>({id:"100"})},
             native:{...equicord.native,showToast: text=>equicord.storage.set("error",text)},
             RestAPI:{post:()=>new Promise((resolve,reject)=>{
                 pending.push({resolve,reject});
@@ -11631,6 +11634,36 @@ fn exit_sounds_waits_for_playback_and_cancels_stale_disconnects() {
     rig.pump();
     assert_eq!(rig.storage(plugin)["requests"], 3);
     assert_eq!(rig.storage(plugin)["sent"], json!([frame, frame]));
+
+    rig.after("VOICE_STATE_UPDATE", left);
+    let supplemental = r#"{"guilds":[{"id":"77","voice_states":[{"user_id":"100","channel_id":"11"}]}]}"#;
+    state::ingest("READY_SUPPLEMENTAL", supplemental);
+    rig.after("READY_SUPPLEMENTAL", supplemental);
+    assert!(matches!(
+        rig.before("equicord:out:VOICE_STATE_UPDATE", leave),
+        Some(Verdict::Drop)
+    ));
+    let moved = r#"{"guild_id":"77","updated_voice_states":[{"user_id":"100","channel_id":"22"}]}"#;
+    state::ingest("PASSIVE_UPDATE_V2", moved);
+    rig.after("PASSIVE_UPDATE_V2", moved);
+    rig.after("test:finish", "{}");
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["sent"], json!([frame, frame]));
+    rig.before(
+        "equicord:out:VOICE_STATE_UPDATE",
+        r#"{"op":4,"name":"VOICE_STATE_UPDATE","d":{"channel_id":"22","guild_id":"77","self_deaf":true}}"#,
+    );
+    let other = r#"{"guild_id":"77","updated_voice_states":[{"user_id":"1","channel_id":"22"}]}"#;
+    state::ingest("PASSIVE_UPDATE_V2", other);
+    rig.after("PASSIVE_UPDATE_V2", other);
+    rig.before("equicord:out:VOICE_STATE_UPDATE", leave);
+    assert_eq!(rig.storage(plugin)["requests"], 4);
+    let deafened = r#"{"guild_id":"77","voice_states":[{"user_id":"100","channel_id":"22","deaf":true}]}"#;
+    state::ingest("PASSIVE_UPDATE_V1", deafened);
+    rig.after("PASSIVE_UPDATE_V1", deafened);
+    rig.before("equicord:out:VOICE_STATE_UPDATE", leave);
+    assert_eq!(rig.storage(plugin)["requests"], 4);
+    state::reset();
     rig.disable(plugin);
     settings_model::remove("plugins.ExitSounds.soundId");
     settings_model::remove("plugins.ExitSounds.soundGuildId");
