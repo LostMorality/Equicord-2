@@ -240,10 +240,11 @@ function hiddenReply({ id, channel_id, guild_id, author, timestamp }: Record<str
     return { id, channel_id, guild_id, author, timestamp, type: 0, content: hiddenText, attachments: [], embeds: [] };
 }
 
-function handleMessageEvent(msg: Record<string, any>) {
+function handleMessageEvent(msg: Record<string, any>, editing = false) {
     if (!msg) return;
-    const cached = !msg.author?.id && msg.channel_id && msg.id && MessageStore.getMessage(msg.channel_id, msg.id);
-    const guildId = resolveGuildId(msg) ?? cached?.guild_id;
+    const guild = resolveGuildId(msg);
+    const cached = (!msg.author?.id || (editing && !guild)) && msg.channel_id && msg.id && MessageStore.getMessage(msg.channel_id, msg.id);
+    const guildId = guild ?? cached?.guild_id;
     if (shouldHideMessageFrom(msg.author?.id ?? cached?.author?.id, guildId)) {
         return false;
     }
@@ -384,7 +385,7 @@ definePlugin({
             return handleMessageEvent(msg);
         },
         MESSAGE_UPDATE(msg: Record<string, any>) {
-            return handleMessageEvent(msg);
+            return handleMessageEvent(msg, true);
         },
         TYPING_START(data: Record<string, any>) {
             if (isLocallyBlocked(data?.user_id, resolveGuildId(data))) return false;

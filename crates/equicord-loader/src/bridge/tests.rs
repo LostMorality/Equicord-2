@@ -6970,11 +6970,17 @@ fn client_side_block_history_respects_guild_filters_and_unload() {
         rig.after("equicord:messages-loaded", &json!({"channelId": channel}).to_string());
         rig.pump();
         assert_eq!(state::message_override(id).is_some_and(|row| row.hidden), hidden);
-        let edit = json!({"id":id.to_string(),"channel_id":channel,"content":"edited"});
-        assert_eq!(
-            matches!(rig.before("MESSAGE_UPDATE", &edit.to_string()), Some(Verdict::Drop)),
-            hidden
-        );
+        let mut edit = json!({"id":id.to_string(),"channel_id":channel,"content":"edited"});
+        for with_author in [false, true] {
+            if with_author {
+                edit["author"] = json!({"id":author});
+            }
+            assert_eq!(
+                matches!(rig.before("MESSAGE_UPDATE", &edit.to_string()), Some(Verdict::Drop)),
+                hidden,
+                "{edit}"
+            );
+        }
     }
     let mut reply = json!({
         "type": 19, "channel_id":"11", "guild_id":"11", "author":{"id":"201"},
