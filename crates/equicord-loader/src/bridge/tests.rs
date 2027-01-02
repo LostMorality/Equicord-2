@@ -26585,6 +26585,37 @@ fn favorite_emoji_first_targets_the_clicked_emoji_and_orders_alias_choices() {
             assert!(answer.is_null());
         }
     }
+    crate::api::state::ingest(
+        "GUILD_CREATE",
+        r#"{"id":"11","emojis":[{"id":"123456789012345678","name":"renamed","animated":true}]}"#,
+    );
+    crate::api::state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"201","channel_id":"100","content":"<:plain~2:223456789012345678>",
+            "reactions":[{"emoji":{"id":"123456789012345678","name":"old"}}]}"#,
+    );
+    for (emoji, selected, expected) in [
+        (Some(favorite), None, "Add alias for :renamed:"),
+        (
+            None,
+            Some("https://cdn.discordapp.com/emojis/123456789012345678.jpeg"),
+            "Add alias for :renamed:",
+        ),
+        (Some("223456789012345678"), None, "Add alias for :plain:"),
+    ] {
+        let menu = json!({
+            "navId":"image-context","channelId":"100","messageId":"201","emojiId":emoji,"selectedText":selected,
+            "rows":[{"owner":plugin,"target":"image-context","id":id}],"answers":{}
+        });
+        let Some(Verdict::Replace(data)) = rig.before(crate::plugin_api::context_menu::OPEN_EVENT, &menu.to_string())
+        else {
+            panic!("missing alias menu");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&data).unwrap()["answers"][plugin][id]["label"],
+            expected
+        );
+    }
     for (alias, target) in [
         ("cheer", "<:happy:123456789012345678>"),
         ("cheer", "<a:renamed:123456789012345678>"),

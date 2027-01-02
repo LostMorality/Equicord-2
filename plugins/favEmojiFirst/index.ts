@@ -292,29 +292,25 @@ definePlugin({
                 const message = raw?.message_snapshots?.[0]?.message ?? raw;
                 const content: string = typeof message?.content === "string" ? message.content : "";
                 const targets = new Map<string, string>();
-                if (emojiId) {
-                    let emoji = message?.reactions?.find((r: any) => r.emoji?.id === emojiId)?.emoji;
-                    if (!emoji) {
-                        for (const guild of GuildStore.getGuilds()) {
-                            emoji = guild.emojis?.find((e: any) => e.id === emojiId);
-                            if (emoji) break;
-                        }
+                const url = selectedText?.trim().match(/^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/emojis\/(\d{17,20})\.(gif|webp|png|jpe?g)(?:\?\S*)?$/i);
+                const selected = emojiId ?? url?.[1];
+                if (selected) {
+                    let emoji;
+                    for (const guild of GuildStore.getGuilds()) {
+                        emoji = guild.emojis?.find((e: any) => e.id === selected);
+                        if (emoji?.name) break;
                     }
-                    const token = content.match(/<a?:\w+:\d+>/g)?.find((s: string) => s.endsWith(`:${emojiId}>`));
-                    if (emoji?.name) targets.set(emojiId, `<${emoji.animated ? "a" : ""}:${emoji.name}:${emojiId}>`);
-                    else if (token) targets.set(emojiId, token);
+                    emoji ??= message?.reactions?.find((r: any) => r.emoji?.id === selected)?.emoji;
+                    const token = content.match(/<a?:\w+(?:~\d+)?:\d+>/g)?.find(s => s.endsWith(`:${selected}>`));
+                    const link = url?.[1] === selected ? url : undefined;
+                    const params = link && URL.parse(link[0])?.searchParams;
+                    const animated = emoji?.animated || token?.startsWith("<a:") || link?.[2].toLowerCase() === "gif" || params?.get("animated") === "true";
+                    const name = emoji?.name || token?.match(/^<a?:(\w+)/)?.[1] || params?.get("name")?.replace(/[^a-zA-Z0-9_]/g, "");
+                    if (name || link) targets.set(selected, `<${animated ? "a" : ""}:${name || `emoji_${selected.slice(-4)}`}:${selected}>`);
                 } else {
-                    const source = selectedText || content;
-                    const url = selectedText?.trim().match(/^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/emojis\/(\d{17,20})\.(gif|webp|png)(?:\?\S*)?$/i);
-                    if (url) {
-                        const [, id, ext] = url;
-                        const params = URL.parse(url[0])?.searchParams;
-                        const animated = ext === "gif" || params?.get("animated") === "true";
-                        const name = params?.get("name")?.replace(/[^a-zA-Z0-9_]/g, "") || `emoji_${id.slice(-4)}`;
-                        targets.set(id, `<${animated ? "a" : ""}:${name}:${id}>`);
-                    } else {
-                        const tokens = /<a?:\w+:(\d+)>|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu;
-                        for (const [token, id] of source.matchAll(tokens)) targets.set(id ?? token, token);
+                    const tokens = /<a?:\w+(?:~\d+)?:(\d+)>|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu;
+                    for (const [token, id] of (selectedText || content).matchAll(tokens)) {
+                        targets.set(id ?? token, id ? token.replace(/~\d+:/, ":") : token);
                     }
                 }
                 if (!targets.size) return null;
