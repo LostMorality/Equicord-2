@@ -26291,6 +26291,14 @@ fn pin_dms_groups_private_channels_and_keeps_category_changes_per_user() {
     state::ingest("CHANNEL_DELETE", deleted);
     rig.after("CHANNEL_DELETE", deleted);
     assert_eq!(panel()["children"][1]["label"], "Renamed");
+    let member = r#"{"guild_id":"50","user":{"id":"200","username":"Ada","global_name":"Reader"}}"#;
+    state::ingest("GUILD_MEMBER_UPDATE", member);
+    rig.after("GUILD_MEMBER_UPDATE", member);
+    assert_eq!(panel()["children"][2]["label"], "Reader");
+    let post = r#"{"guild_id":"50","channel_id":"22","id":"91","author":{"id":"200","username":"Ada","global_name":"Writer"}}"#;
+    state::ingest("MESSAGE_CREATE", post);
+    rig.after("MESSAGE_CREATE", post);
+    assert_eq!(panel()["children"][2]["label"], "Writer");
     click(&mut rig, "toggle:one");
     assert_eq!(panel()["children"].as_array().unwrap().len(), 3);
     click(&mut rig, "down:one");

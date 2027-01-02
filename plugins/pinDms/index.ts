@@ -17,6 +17,7 @@ const PinOrder = {
 const DEFAULT_COLOR = 10070709;
 const LEGACY_STORE_KEY = "PinDMs_pinnedChannels";
 const latest = new Map<string, string>();
+const recipientNames = new Map<string, string>();
 let panelOwner = "";
 let page = 0;
 const PAGE_SIZE = 8;
@@ -185,7 +186,17 @@ function refreshPinnedChannel({ id, channel_id }: { id?: string; channel_id?: st
     if (panelOwner) renderPins();
 }
 
+function recipientName(id: string) {
+    const user = UserStore.getUser(id);
+    return user?.global_name || user?.username || id;
+}
+
+function recipientChanged(id?: string) {
+    return id && recipientNames.has(id) && recipientNames.get(id) !== recipientName(id);
+}
+
 function renderPins(): void {
+    recipientNames.clear();
     if (panelOwner !== currentUserId()) panelOwner = "";
     if (!panelOwner) {
         page = 0;
@@ -223,8 +234,9 @@ function renderPins(): void {
         if (settings.store.pinOrder !== PinOrder.Custom) channels.sort((a, b) => b.last.localeCompare(a.last));
         for (const { channelId, channel } of channels) {
             const label = channel.name || channelRecipientIds(channel).map(userId => {
-                const user = UserStore.getUser(userId);
-                return user?.global_name || user?.username || userId;
+                const name = recipientName(userId);
+                recipientNames.set(userId, name);
+                return name;
             }).join(", ");
             children.push({
                 type: "button", id: `dm-${channelId}`, label: label || channelId,
@@ -455,6 +467,7 @@ definePlugin({
         stopped = true;
         panelOwner = "";
         latest.clear();
+        recipientNames.clear();
         removeButton?.();
         removeButton = undefined;
     },
@@ -469,12 +482,24 @@ definePlugin({
                 void migratePinsForUser(data.user.id);
             }
         },
-        MESSAGE_CREATE({ guild_id, channel_id, id }) {
-            if (guild_id || !channel_id || !id || !isPinned(channel_id)) return;
-            const next = String(id).padStart(20, "0");
-            if (next <= (latest.get(channel_id) ?? "")) return;
-            latest.set(channel_id, next);
-            if (panelOwner && settings.store.pinOrder !== PinOrder.Custom) renderPins();
+        MESSAGE_CREATE({ guild_id, channel_id, id, author }) {
+            if (!guild_id && channel_id && id && isPinned(channel_id)) {
+                const next = String(id).padStart(20, "0");
+                if (next > (latest.get(channel_id) ?? "")) {
+                    latest.set(channel_id, next);
+                    if (panelOwner && settings.store.pinOrder !== PinOrder.Custom) return renderPins();
+                }
+            }
+            if (recipientChanged(author?.id)) renderPins();
+        },
+        MESSAGE_UPDATE({ author }) {
+            if (recipientChanged(author?.id)) renderPins();
+        },
+        GUILD_MEMBER_UPDATE({ user }) {
+            if (recipientChanged(user?.id)) renderPins();
+        },
+        GUILD_MEMBERS_CHUNK({ members }) {
+            if (recipientNames.size && Array.isArray(members) && members.some(m => recipientChanged(m?.user?.id))) renderPins();
         },
         "equicord:channel-select"() {
             if (panelOwner) renderPins();
