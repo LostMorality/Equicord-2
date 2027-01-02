@@ -39,12 +39,17 @@ let editing = false;
 let busy = false;
 let mention = false;
 let draft = "";
+let replyId: string | undefined;
+let editId: string | undefined;
+let replyDraft = "";
 
 function close() {
     const previous = modal;
     modal = undefined;
     target = undefined;
     draft = "";
+    replyId = editId = undefined;
+    replyDraft = "";
     previous?.close();
 }
 
@@ -81,16 +86,22 @@ function onKeyDown(event: KeyboardEvent) {
         }
         return true;
     });
-    const index = editing === edit ? messages.findIndex(m => m.id === target?.id) : -1;
+    const index = messages.findIndex(m => m.id === (edit ? editId : replyId));
     const next = messages[index < 0 ? messages.length - 1 : index + (event.key === "ArrowUp" ? -1 : 1)];
     if (!next && !modal) return;
     event.preventDefault();
     if (!next) return close();
 
-    if (editing !== edit) draft = "";
+    if (edit) {
+        if (!editing) replyDraft = draft;
+        editId = next.id;
+        draft = next.content ?? "";
+    } else {
+        if (editing) draft = replyDraft;
+        replyId = next.id;
+    }
     editing = edit;
     target = next;
-    if (edit) draft = next.content ?? "";
     mention = settings.store.shouldMention !== MentionOptions.DISABLED;
     if (settings.store.shouldMention === MentionOptions.NO_REPLY_MENTION_PLUGIN && Settings.plugins.NoReplyMention?.enabled) {
         const prefs = Settings.plugins.NoReplyMention;
@@ -127,8 +138,7 @@ function onKeyDown(event: KeyboardEvent) {
         onClose() {
             if (modal !== handle) return;
             modal = undefined;
-            target = undefined;
-            draft = "";
+            close();
         },
         async onAction(action, value) {
             if (modal !== handle || !target || busy) return;

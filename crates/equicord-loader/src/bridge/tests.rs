@@ -31959,7 +31959,10 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
                 equicord.storage.set("title",options.title);
                 equicord.storage.set("body",options.body);
                 return {
-                    update:opts => equicord.storage.set("title",opts.title),
+                    update(opts) {
+                        equicord.storage.set("title",opts.title);
+                        equicord.storage.set("body",opts.body);
+                    },
                     close:() => equicord.storage.set("title","closed")
                 };
             }}},
@@ -32062,6 +32065,18 @@ fn quick_reply_navigates_eligible_messages_and_only_edits_our_own() {
     assert_eq!(rig.storage("QuickReply")["title"], "Reply to Prefix");
     rig.after("equicord:channel-select", "{}");
     rig.after("test:attachment", "{}");
+    rig.before("equicord:keydown", up);
+    rig.after("test:action", r#"{"action":"draft","value":"pending reply"}"#);
+    rig.before("equicord:keydown", edit);
+    rig.before("equicord:keydown", up);
+    assert_eq!(rig.storage("QuickReply")["title"], "Reply to Prefix");
+    assert_eq!(
+        rig.storage("QuickReply")["body"]["children"][1]["value"],
+        "pending reply"
+    );
+    rig.before("equicord:keydown", edit);
+    assert_eq!(rig.storage("QuickReply")["body"]["children"][0]["value"], "Me");
+    rig.after("equicord:channel-select", "{}");
     rig.before("equicord:keydown", edit);
     rig.after("test:action", r#"{"action":"draft","value":"photo caption"}"#);
     rig.after("test:action", r#"{"action":"submit"}"#);
