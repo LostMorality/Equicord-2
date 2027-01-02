@@ -102,9 +102,14 @@ function participantUpdate({ guild_id, user }: { guild_id?: string; user?: Param
     participantChanged(user);
 }
 
-function refreshChannel({ id: channel }: { id: string }) {
+function refreshChannel({ id: channel }: { id: string }, event?: string) {
     for (const [id, current] of channels) {
-        if (current === channel) refreshRows(id);
+        if (current !== channel) continue;
+        if (event === "CHANNEL_DELETE" || event === "CALL_DELETE") {
+            channels.delete(id);
+            participantNames.delete(id);
+        }
+        refreshRows(id);
     }
 }
 
@@ -181,6 +186,9 @@ definePlugin({
         CHANNEL_CREATE: refreshChannel,
         CHANNEL_UPDATE: refreshChannel,
         CHANNEL_DELETE: refreshChannel,
+        CALL_DELETE({ channel_id }, event) {
+            refreshChannel({ id: channel_id }, event);
+        },
         PASSIVE_UPDATE_V1: hydrate,
         PASSIVE_UPDATE_V2({ updated_voice_states, removed_voice_states }) {
             if (updated_voice_states?.length || removed_voice_states?.length) hydrate();

@@ -63,7 +63,7 @@ const buttonId = "call-timer";
 let removeButton: (() => void) | undefined;
 let tick: number | undefined;
 let lastLabel = "";
-const rendered = new Map<string, { start: number; text: string; }>();
+const rendered = new Map<string, { channel: string; start: number; text: string; }>();
 
 function duration(start: number, seconds: boolean): string {
     const elapsed = Math.max(0, Math.floor((Date.now() - start) / 1000));
@@ -150,6 +150,16 @@ function refreshConnection(guildId: string) {
     refreshSelf();
 }
 
+function endChannel(channel: string) {
+    if (session?.channel === channel) updateSession();
+    else if (session === undefined) refreshSelf();
+    for (const [id, timer] of rendered) {
+        if (timer.channel !== channel) continue;
+        rendered.delete(id);
+        refreshMemberListDecorators(id);
+    }
+}
+
 function refreshTimers() {
     refreshSelf();
     for (const [id, previous] of rendered) {
@@ -166,7 +176,7 @@ function renderTimer({ type, user, guildId }: Equicord.DecoratorProps) {
     if (!voice) return null;
     const { state, start, exact } = voice;
     const text = duration(start, settings.store.showSeconds);
-    rendered.set(user.id, { start, text });
+    rendered.set(user.id, { channel: state.channel_id, start, text });
     const tooltip = (exact ? "In voice for " : "In voice for at least ") + text;
     if (!settings.store.showWithoutHover) return { icon: "icons/Clock.svg", tooltip };
     if (type === "voice") guildId = state.guild_id;
@@ -230,9 +240,10 @@ definePlugin({
             if (state) updateSession(channel_id, state.connected_at);
         },
         CALL_DELETE({ channel_id }) {
-            const self = readySelf ?? UserStore.getCurrentUser()?.id;
-            const channel = session === undefined && self ? VoiceStateStore.getVoiceStateForUser(self)?.channel_id : session?.channel;
-            if (channel === channel_id) updateSession();
+            endChannel(channel_id);
+        },
+        CHANNEL_DELETE({ id }) {
+            endChannel(id);
         },
         VOICE_STATE_UPDATE({ user_id, channel_id, connected_at, guild_id, member }) {
             if (guild_id && member) updateMember(guild_id, { user_id, ...member });

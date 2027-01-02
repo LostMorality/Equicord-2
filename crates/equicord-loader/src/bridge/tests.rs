@@ -24236,6 +24236,17 @@ fn user_voice_show_refreshes_participant_names_and_departures() {
     rig.pump();
     let tooltip = for_row(row)[0].tooltip.clone().unwrap();
     assert!(tooltip.contains("#Renamed group"), "{tooltip}");
+    state::ingest("CALL_DELETE", r#"{"channel_id":"21"}"#);
+    rig.after("CALL_DELETE", r#"{"channel_id":"21"}"#);
+    for_row(row);
+    rig.pump();
+    assert!(for_row(row).is_empty());
+    let rejoin = r#"{"user_id":"200","channel_id":"21"}"#;
+    state::ingest("VOICE_STATE_UPDATE", rejoin);
+    rig.after("VOICE_STATE_UPDATE", rejoin);
+    for_row(row);
+    rig.pump();
+    assert!(!for_row(row).is_empty());
     state::ingest("CHANNEL_DELETE", r#"{"id":"21"}"#);
     rig.after("CHANNEL_DELETE", r#"{"id":"21"}"#);
     for_row(row);
@@ -36254,6 +36265,11 @@ fn call_timer_uses_the_voice_guild_color_and_exact_join_time() {
     rig.after("VOICE_STATE_UPDATE", voice);
     rig.after("equicord:member-decorators", rows);
     assert_eq!(for_row(row)[0].color, green);
+    state::ingest("CHANNEL_DELETE", r#"{"id":"21","guild_id":"55"}"#);
+    rig.after("CHANNEL_DELETE", r#"{"id":"21","guild_id":"55"}"#);
+    for_row(row);
+    rig.pump();
+    assert!(for_row(row).is_empty());
     rig.disable("CallTimer");
     for key in keys {
         settings_model::remove(&format!("plugins.CallTimer.{key}"));
@@ -36376,6 +36392,12 @@ fn call_timer_tracks_the_active_voice_session() {
     assert!(timer().is_none());
     rig.after("VOICE_STATE_UPDATE", r#"{"user_id":"10","channel_id":"20"}"#);
     assert!(timer().is_some_and(|text| text.is_string()));
+    rig.after("CHANNEL_DELETE", r#"{"id":"22"}"#);
+    assert!(timer().is_some());
+    rig.after("CHANNEL_DELETE", r#"{"id":"20"}"#);
+    assert!(timer().is_none());
+    rig.after("VOICE_STATE_UPDATE", r#"{"user_id":"10","channel_id":"21"}"#);
+    assert!(timer().is_some());
     rig.after("VOICE_STATE_UPDATE", r#"{"user_id":"10","channel_id":null}"#);
     assert!(timer().is_none());
     state::reset();

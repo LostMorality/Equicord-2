@@ -456,6 +456,7 @@ pub fn interested(event: &str) -> bool {
             | "RELATIONSHIP_ADD"
             | "RELATIONSHIP_UPDATE"
             | "RELATIONSHIP_REMOVE"
+            | "CALL_DELETE"
             | "VOICE_STATE_UPDATE"
             | "PRESENCE_UPDATE"
             | "GUILD_MEMBER_LIST_UPDATE"
@@ -1439,6 +1440,9 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         }
         "CHANNEL_DELETE" | "THREAD_DELETE" => {
             let Some(id) = data["id"].as_str() else { return };
+            if event == "CHANNEL_DELETE" {
+                state.voice_states.retain(|_, voice| voice.channel != id);
+            }
             state.read_states.remove(id);
             let cached_gid = state.channels.remove(id).and_then(|(gid, _)| gid);
             state.remove_channel_messages(id);
@@ -1462,6 +1466,11 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         "RELATIONSHIP_REMOVE" => {
             if let Some(id) = data.get("id").and_then(Value::as_str) {
                 state.relationships.remove(id);
+            }
+        }
+        "CALL_DELETE" => {
+            if let Some(id) = data["channel_id"].as_str() {
+                state.voice_states.retain(|_, voice| voice.channel != id);
             }
         }
         "VOICE_STATE_UPDATE" => record_voice_state(state, &data, None, &data["member"]),
@@ -3530,6 +3539,23 @@ mod tests {
         assert!(mention_users("alex", true, None).unwrap().is_empty());
         ingest("READY", r#"{"users":[]}"#);
         assert!(mention_users("", false, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn ending_a_call_or_deleting_a_channel_clears_only_its_voice_states() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest("VOICE_STATE_UPDATE", r#"{"user_id":"1","channel_id":"21"}"#);
+        ingest(
+            "VOICE_STATE_UPDATE",
+            r#"{"user_id":"2","channel_id":"22","guild_id":"10"}"#,
+        );
+        ingest("CALL_DELETE", r#"{"channel_id":"21"}"#);
+        assert!(query("voiceState", "1", "").is_null());
+        assert_eq!(query("voiceState", "2", "")["channel_id"], "22");
+        ingest("CHANNEL_DELETE", r#"{"id":"22","guild_id":"10"}"#);
+        assert!(query("voiceState", "2", "").is_null());
+        reset();
     }
 
     #[test]
