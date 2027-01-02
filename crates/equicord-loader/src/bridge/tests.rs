@@ -4890,7 +4890,19 @@ fn message_click_actions_cancel_on_press_and_continue_after_a_failed_reaction() 
         "put /channels/20/messages/40/reactions/wave%3A70/@me"
     );
     rig.after("test:tick", "{}");
-    assert_eq!(rig.storage(plugin)["actions"].as_array().unwrap().len(), 3);
+    settings_model::put("plugins.MessageClickActions.addAdditionalReacts", json!(false));
+    rig.before("equicord:message-click", &click(2, false));
+    rig.after("test:tick", "{}");
+    rig.pump();
+    assert_eq!(
+        rig.storage(plugin)["actions"][3],
+        "del /channels/20/messages/40/reactions/%F0%9F%94%A5/@me"
+    );
+    rig.before("equicord:message-click", &click(2, false));
+    crate::api::state::ingest("MESSAGE_DELETE", r#"{"channel_id":"20","id":"40"}"#);
+    rig.after("test:tick", "{}");
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["actions"].as_array().unwrap().len(), 4);
     settings_model::tests::swap_store(&mut previous);
 }
 

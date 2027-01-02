@@ -1,7 +1,7 @@
 import { addKeyListener, type KeyboardEvent, removeKeyListener } from "@api/Keyboard";
 import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings, migrateSettingFromStorage } from "@api/Settings";
-import { PermissionStore, SelectedChannelStore, UserStore } from "@api/Stores";
+import { MessageStore, PermissionStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { addSurfacePropsProvider } from "@api/SurfaceClasses";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, EquicordDevs, PermissionsBits } from "@utils/constants";
@@ -376,6 +376,8 @@ definePlugin({
             && modifier === s.tripleClickModifier && (modifier !== "NONE" || !modifiers.length)) {
             pendingDouble = setTimeout(() => {
                 pendingDouble = undefined;
+                const current = MessageStore.getMessage(channel.id, msg.id);
+                if (!current || current.deleted) return;
                 void perform().catch(() => {});
             }, s.clickTimeout);
         } else void perform().catch(() => {});
