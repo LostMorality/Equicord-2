@@ -7938,6 +7938,37 @@ fn toast_clicks_ignore_deleted_channels_and_account_switches() {
 }
 
 #[test]
+fn ping_notifications_follow_thread_renames_and_deletions() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    let mut rig = Rig::new();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"10","threads":[{"id":"11","name":"old","type":11}]}]}"#,
+    );
+    rig.builtin("PingNotifications");
+    CARDS.store(true, Ordering::Relaxed);
+    let message = r#"{"channel_id":"11","author":{"id":"1","username":"nobody"},"mentions":[{"id":"848339671629299742"}],"content":"hello"}"#;
+    rig.after("MESSAGE_CREATE", message);
+    for (event, data) in [
+        ("THREAD_UPDATE", r#"{"guild_id":"10","id":"11","name":"new"}"#),
+        ("THREAD_DELETE", r#"{"guild_id":"10","id":"11"}"#),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.after("MESSAGE_CREATE", message);
+    }
+    CARDS.store(false, Ordering::Relaxed);
+    assert_eq!(
+        card::drain().into_iter().map(|card| card.title).collect::<Vec<_>>(),
+        ["NOBODY IN OLD", "NOBODY IN NEW"]
+    );
+    state::reset();
+}
+
+#[test]
 fn ping_notifications_keep_category_mutes_and_late_dm_recipients_after_renames() {
     use crate::plugin_api::notifications::{CARDS, card};
     use std::sync::atomic::Ordering;

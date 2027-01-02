@@ -78,6 +78,16 @@ function recordChannel(ch: Record<string, any>, guildId?: string): void {
     });
 }
 
+function updateChannel(channel: Record<string, any>) {
+    recordChannel(channel);
+}
+
+function removeChannel(channel: { id?: string }) {
+    if (typeof channel?.id !== "string") return;
+    mutedChannels.get(channels.get(channel.id)?.guildId ?? "@me")?.delete(channel.id);
+    channels.delete(channel.id);
+}
+
 function recordGuildSettings(entry: Record<string, any>): void {
     if (!entry) return;
     if (typeof entry.guild_id === "string") {
@@ -233,18 +243,12 @@ definePlugin({
                 blocked.delete(id);
             }
         },
-        CHANNEL_CREATE(ch: Record<string, any>) {
-            recordChannel(ch);
-        },
-        CHANNEL_UPDATE(ch: Record<string, any>) {
-            recordChannel(ch);
-        },
-        CHANNEL_DELETE(ch: { id?: string }) {
-            if (typeof ch?.id === "string") {
-                mutedChannels.get(channels.get(ch.id)?.guildId ?? "@me")?.delete(ch.id);
-                channels.delete(ch.id);
-            }
-        },
+        CHANNEL_CREATE: updateChannel,
+        CHANNEL_UPDATE: updateChannel,
+        THREAD_CREATE: updateChannel,
+        THREAD_UPDATE: updateChannel,
+        CHANNEL_DELETE: removeChannel,
+        THREAD_DELETE: removeChannel,
         GUILD_CREATE(g: { id?: string; channels?: Record<string, any>[] }) {
             if (Array.isArray(g?.channels)) {
                 for (const ch of g.channels) recordChannel(ch, g.id);
