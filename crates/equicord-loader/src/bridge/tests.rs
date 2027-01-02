@@ -7551,6 +7551,34 @@ fn no_blocked_messages_keeps_an_explicit_ignored_user_preference() {
 }
 
 #[test]
+fn no_blocked_messages_checks_the_current_text_of_a_reply_target() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    settings_model::set("plugins.BlockKeywords.enabled", true);
+    settings_model::put("plugins.BlockKeywords.blockedWords", json!("spoiler"));
+    settings_model::set("plugins.NoBlockedMessages.hideBlockedUserReplies", true);
+    rig.builtin("NoBlockedMessages");
+    let original = json!({"id":"90","channel_id":"10","author":{"id":"1"},"content":"before"});
+    state::ingest("MESSAGE_CREATE", &original.to_string());
+    let reply = json!({
+        "id":"91","channel_id":"10","author":{"id":"848339671629299742"},
+        "message_reference":{"message_id":"90","channel_id":"10"},"referenced_message":original
+    })
+    .to_string();
+    for (content, hidden) in [("spoiler", true), ("after", false)] {
+        let update = json!({"id":"90","channel_id":"10","content":content});
+        state::ingest("MESSAGE_UPDATE", &update.to_string());
+        assert_eq!(
+            matches!(rig.before("MESSAGE_CREATE", &reply), Some(Verdict::Drop)),
+            hidden
+        );
+    }
+    state::reset();
+}
+
+#[test]
 fn no_blocked_messages_checks_cached_reply_and_interaction_data_on_edits() {
     use crate::api::state;
     let mut rig = Rig::new();

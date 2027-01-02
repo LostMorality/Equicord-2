@@ -109,12 +109,11 @@ function resolveAuthorId(msg: Record<string, any>): string | undefined {
 }
 
 function referencedMessage(msg: Record<string, any>) {
-    if (msg.referenced_message) return msg.referenced_message;
     const ref = msg.messageReference ?? msg.message_reference;
-    if (typeof ref?.message_id !== "string") return;
+    if (typeof ref?.message_id !== "string" || (msg.type === 21 && msg.referenced_message)) return msg.referenced_message;
     const channel = ref.channel_id ?? msg.channel_id;
     const stored = typeof channel === "string" ? MessageStore.getMessage(channel, ref.message_id) : undefined;
-    if (stored) return stored;
+    if (stored || msg.referenced_message) return stored ?? msg.referenced_message;
     const id = messageAuthors.get(ref.message_id);
     if (id) return { author: { id } };
 }
