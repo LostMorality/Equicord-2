@@ -86,6 +86,10 @@ function participantChanged(user?: { id: string; username?: string; global_name?
     const name = user.global_name || user.username;
     if (!channel || participantNames.get(user.id) === name) return;
     participantNames.set(user.id, name);
+    refreshChannel({ id: channel });
+}
+
+function refreshChannel({ id: channel }: { id: string }) {
     for (const [id, current] of channels) {
         if (current === channel) refreshRows(id);
     }
@@ -157,6 +161,9 @@ definePlugin({
         READY_SUPPLEMENTAL: hydrate,
         GUILD_CREATE: hydrate,
         GUILD_DELETE: hydrate,
+        CHANNEL_CREATE: refreshChannel,
+        CHANNEL_UPDATE: refreshChannel,
+        CHANNEL_DELETE: refreshChannel,
         PASSIVE_UPDATE_V1: hydrate,
         PASSIVE_UPDATE_V2({ updated_voice_states, removed_voice_states }) {
             if (updated_voice_states?.length || removed_voice_states?.length) hydrate();

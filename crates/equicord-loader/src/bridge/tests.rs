@@ -22853,6 +22853,18 @@ fn user_voice_show_refreshes_participant_names_and_departures() {
         remaining.contains("Participants (1): Alice") && !remaining.contains("Bob"),
         "{remaining}"
     );
+    let renamed = r#"{"id":"21","name":"Renamed group"}"#;
+    state::ingest("CHANNEL_UPDATE", renamed);
+    rig.after("CHANNEL_UPDATE", renamed);
+    for_row(row);
+    rig.pump();
+    let tooltip = for_row(row)[0].tooltip.clone().unwrap();
+    assert!(tooltip.contains("#Renamed group"), "{tooltip}");
+    state::ingest("CHANNEL_DELETE", r#"{"id":"21"}"#);
+    rig.after("CHANNEL_DELETE", r#"{"id":"21"}"#);
+    for_row(row);
+    rig.pump();
+    assert!(for_row(row).is_empty());
     state::reset();
 }
 
