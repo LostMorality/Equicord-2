@@ -12245,6 +12245,21 @@ fn vc_narrator_speaks_the_viewed_servers_nickname_and_only_local_toggles() {
     state::ingest("MESSAGE_CREATE", message);
     rig.after("MESSAGE_CREATE", message);
     assert_eq!(join(&mut rig, Value::Null), "Renamed");
+    rig.after(
+        "MESSAGE_CREATE",
+        r#"{"guild_id":"500000000000000002","author":{"id":"1","username":"nobody"},"member":{"nick":"Reader"}}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Reader");
+    rig.after(
+        "MESSAGE_UPDATE",
+        r#"{"guild_id":"500000000000000002","mentions":[{"id":"1","member":{"roles":[]}}]}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Reader");
+    rig.after(
+        "MESSAGE_UPDATE",
+        r#"{"guild_id":"500000000000000002","mentions":[{"id":"1","member":{"nick":null}}]}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Renamed");
 
     state::ingest("READY", &ready);
     rig.after("READY", &ready);

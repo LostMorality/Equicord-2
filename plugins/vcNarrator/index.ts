@@ -205,6 +205,19 @@ function recordMember(guildId: string | undefined, m: Record<string, any>): void
     else nicknames.delete(`${guildId}:${id}`);
 }
 
+function messageChanged({ guild_id, author, member, mentions }: Record<string, any>) {
+    function update(user: Record<string, any>, profile?: Record<string, any>) {
+        if (!user?.id) return;
+        if (guild_id && profile?.nick !== undefined) recordMember(guild_id, { user, nick: profile.nick });
+        else if (userIdentities.has(user.id)) recordUser(user.id, user.username, user.global_name);
+    }
+
+    update(author, member);
+    if (Array.isArray(mentions)) {
+        for (const user of mentions) update(user, user?.member);
+    }
+}
+
 function getNick(userId: string): string | undefined {
     const channelId = SelectedChannelStore.getChannelId();
     const guildId = channelId && ChannelStore.getChannel(channelId)?.guild_id;
@@ -382,9 +395,8 @@ definePlugin({
         GUILD_MEMBER_REMOVE({ guild_id, user }) {
             if (user?.id) nicknames.delete(`${guild_id}:${user.id}`);
         },
-        MESSAGE_CREATE({ author }) {
-            if (author?.id && userIdentities.has(author.id)) recordUser(author.id, author.username, author.global_name);
-        },
+        MESSAGE_CREATE: messageChanged,
+        MESSAGE_UPDATE: messageChanged,
         GUILD_MEMBERS_CHUNK(data: Record<string, any>) {
             for (const m of data?.members ?? []) recordMember(data.guild_id, m);
         },
