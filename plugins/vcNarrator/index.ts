@@ -227,6 +227,20 @@ function hydrateVoiceStates(): void {
     for (const vs of VoiceStateStore.getVoiceStates()) recordVoiceState(vs);
 }
 
+function passiveUpdate(data: Record<string, any>, event: string): void {
+    const snapshot = event === "PASSIVE_UPDATE_V1";
+    const members = snapshot ? data.members : data.updated_members;
+    if (Array.isArray(members)) {
+        for (const member of members) recordMember(data.guild_id, member);
+    }
+    if (!snapshot && !data.updated_voice_states?.length && !data.removed_voice_states?.length) return;
+    const own = selfId && userChannels.get(selfId);
+    userChannels.clear();
+    hydrateVoiceStates();
+    if (selfId && own) userChannels.set(selfId, own);
+    else if (selfId) userChannels.delete(selfId);
+}
+
 function recordGuild(g: Record<string, any>): void {
     if (Array.isArray(g?.channels)) {
         for (const ch of g.channels) recordChannel(ch);
@@ -354,6 +368,8 @@ definePlugin({
             recordGuilds(data);
             hydrateVoiceStates();
         },
+        PASSIVE_UPDATE_V1: passiveUpdate,
+        PASSIVE_UPDATE_V2: passiveUpdate,
         GUILD_CREATE(g: Record<string, any>) {
             recordGuild(g);
         },

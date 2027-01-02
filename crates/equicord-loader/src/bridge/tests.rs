@@ -11406,6 +11406,28 @@ fn vc_narrator_speaks_the_viewed_servers_nickname_and_only_local_toggles() {
     rig.after("equicord:self-voice-state", r#"{"mute":false,"deaf":true}"#);
     assert_eq!(spoken(), ["deafened", "unmuted"]);
 
+    rig.after("VOICE_STATE_UPDATE", r#"{"user_id":"1","channel_id":null}"#);
+    assert_eq!(spoken(), ["nobody left"]);
+    state::ingest("VOICE_STATE_UPDATE", &own(false, false));
+    let snapshot = json!({
+        "guild_id":"500000000000000002",
+        "voice_states":[{"user_id":"1","channel_id":"600000000000000002"}],
+        "members":[{"user_id":"1","nick":"New"}]
+    });
+    state::ingest("PASSIVE_UPDATE_V1", &snapshot.to_string());
+    rig.after("PASSIVE_UPDATE_V1", &snapshot.to_string());
+    assert!(spoken().is_empty());
+    rig.after(
+        "VOICE_STATE_UPDATE",
+        r#"{"user_id":"1","guild_id":"500000000000000001","channel_id":"600000000000000001"}"#,
+    );
+    assert_eq!(spoken(), ["nobody moved to First"]);
+    extensions::record_active_channel(600000000000000002);
+    assert_eq!(join(&mut rig, Value::Null), "New");
+    let delta = json!({"guild_id":"500000000000000002","updated_members":[{"user_id":"1","nick":null}]});
+    rig.after("PASSIVE_UPDATE_V2", &delta.to_string());
+    assert_eq!(join(&mut rig, Value::Null), "nobody");
+
     state::ingest("READY", &ready);
     rig.after("READY", &ready);
     rig.after("VOICE_STATE_UPDATE", r#"{"user_id":"1","channel_id":null}"#);
