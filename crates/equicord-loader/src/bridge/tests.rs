@@ -15216,7 +15216,7 @@ fn message_translate_switches_display_modes_without_rewriting_history() {
     gateway::enable_local();
     rest::set_test_mock(Some(|req: &Value| {
         REQUESTS.fetch_add(1, Ordering::Relaxed);
-        assert!(req["path"].as_str().unwrap().contains("q=bonjour"));
+        assert!(req["path"].as_str().unwrap().contains("q=+bonjour+"));
         let text = json!({"src":"fr","sentences":[{"trans":"**hello**"}]}).to_string();
         Ok(rest::Response {
             status: 200,
