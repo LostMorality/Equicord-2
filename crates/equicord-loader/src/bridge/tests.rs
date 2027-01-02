@@ -23706,11 +23706,11 @@ fn favorite_emoji_first_targets_the_clicked_emoji_and_orders_alias_choices() {
         if emoji.is_none() {
             let rows = answer["children"].as_array().unwrap();
             assert_eq!(rows.len(), 3);
-            assert_eq!(rows[0]["label"], "Edit alias :yay:");
-            assert_eq!(rows[1]["label"], "Set alias for :plain:");
-            assert_eq!(rows[2]["label"], "Set alias for 👍🏽");
+            assert_eq!(rows[0]["label"], "Add alias for :happy:");
+            assert_eq!(rows[1]["label"], "Add alias for :plain:");
+            assert_eq!(rows[2]["label"], "Add alias for 👍🏽");
         } else if emoji == Some(favorite) {
-            assert_eq!(answer["label"], "Edit alias :yay:");
+            assert_eq!(answer["label"], "Add alias for :happy:");
         } else {
             assert!(answer.is_null());
         }
@@ -23729,9 +23729,70 @@ fn favorite_emoji_first_targets_the_clicked_emoji_and_orders_alias_choices() {
         editor["children"][0]["children"][0]["text"],
         ":cheer: → <a:renamed:123456789012345678>"
     );
-    assert_eq!(editor["children"][1]["type"], "divider");
+    assert_eq!(editor["children"][1]["children"][1]["action"], "edit:yay");
+    assert_eq!(
+        rig.send(":yay: :cheer:"),
+        "<a:old:123456789012345678> <a:renamed:123456789012345678>"
+    );
     frecency::reset();
     crate::api::state::reset();
+}
+
+#[test]
+fn favorite_emoji_first_renames_only_the_selected_alias() {
+    let mut rig = Rig::new();
+    let plugin = "FavoriteEmojiFirst";
+    crate::api::datastore::set(
+        None,
+        "emoji-aliases".into(),
+        json!({
+            "cat":{"kind":"unicode","name":":cat:"},
+            "kitty":{"kind":"unicode","name":"cat","surrogates":"🐱"},
+            "missing":{"kind":"unicode","name":"unresolved"},
+            "legacy":"🐱",
+            "badid":{"kind":"custom","name":"cat","id":123},
+            "badname":{"kind":"unicode","name":42},
+            "badchars":{"kind":"unicode","name":"cat","surrogates":true},
+            "badflag":{"kind":"custom","name":"cat","id":"123","animated":"false"}
+        }),
+    )
+    .unwrap();
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name FavoriteEmojiFirst\n"))
+        .unwrap();
+    rig.load(
+        plugin,
+        &[
+            "((equicord) => {\n",
+            code,
+            r#"
+        })({
+            ...equicord,
+            native: {...equicord.native, emojiForShortcode: name => name === "cat" ? "🐱" : undefined},
+            ui: {...equicord.ui, modals: {...equicord.ui.modals, open(options) {
+                Promise.resolve().then(() => {
+                    options.onAction("alias", "kitten");
+                    options.onAction("save");
+                });
+                return {close() {}};
+            }}}
+        });
+        "#,
+        ]
+        .concat(),
+    );
+    rig.pump();
+    assert_eq!(rig.send(":cat: :kitty: :legacy:"), "🐱 🐱 🐱");
+    let invalid = ":badid: :badname: :badchars: :badflag: :missing:";
+    assert_eq!(rig.send(invalid), invalid);
+    rig.ui_action(plugin, "aliases", "edit:kitty", None);
+    rig.pump();
+    assert_eq!(rig.send(":cat: :kitty: :kitten: :legacy:"), "🐱 :kitty: 🐱 🐱");
+    let saved = crate::api::datastore::get(None, "emoji-aliases").unwrap();
+    assert_eq!(saved["missing"]["name"], "unresolved");
+    assert_eq!(saved["kitten"]["surrogates"], "🐱");
+    assert_eq!(saved.as_object().unwrap().len(), 4);
 }
 
 #[test]
