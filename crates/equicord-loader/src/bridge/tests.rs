@@ -13763,6 +13763,28 @@ fn show_me_your_name_updates_open_messages_and_sidebar_rows_on_nickname_changes(
         assert_eq!(data["ops"][0]["item"]["member"]["nick"], "Ace");
         assert_eq!(data["ops"][1]["items"][1]["member"]["nick"], "Ace");
         assert_eq!(data["ops"][1]["items"][0]["group"]["id"], "online");
+        for (event, members, voices) in [
+            ("PASSIVE_UPDATE_V1", "members", "voice_states"),
+            ("PASSIVE_UPDATE_V2", "updated_members", "updated_voice_states"),
+        ] {
+            let update = json!({
+                "guild_id":"100", (members):[member], (voices):[{"user_id":"11","member":member}]
+            });
+            let Some(Verdict::Replace(rows)) = rig.before(event, &update.to_string()) else {
+                panic!("missing names for {event}");
+            };
+            let data: Value = serde_json::from_str(&rows).unwrap();
+            assert_eq!(data[members][0]["nick"], "Ace");
+            assert_eq!(data[voices][0]["member"]["nick"], "Ace");
+            settings_model::set("plugins.ShowMeYourName.voiceChannels", false);
+            let Some(Verdict::Replace(rows)) = rig.before(event, &update.to_string()) else {
+                panic!("missing member name for {event}");
+            };
+            let data: Value = serde_json::from_str(&rows).unwrap();
+            assert_eq!(data[members][0]["nick"], "Ace");
+            assert_eq!(data[voices][0]["member"]["nick"], "Al");
+            settings_model::remove("plugins.ShowMeYourName.voiceChannels");
+        }
     }
     for (enabled, expected) in [(true, "A..."), (false, "Al [Alice] (@ali)")] {
         rig.after("TEST_STREAMER", &json!({"enabled":enabled}).to_string());
