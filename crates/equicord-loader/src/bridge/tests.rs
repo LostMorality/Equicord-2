@@ -21555,6 +21555,23 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
     rig.after("MESSAGE_CREATE", message);
     rig.pump();
     assert_eq!(ids(&rig.storage(NAME)), ["4"]);
+    for (event, data, visible) in [
+        (
+            "GUILD_MEMBER_UPDATE",
+            r#"{"guild_id":"10","user":{"id":"4","username":"renamed"}}"#,
+            false,
+        ),
+        (
+            "MESSAGE_CREATE",
+            r#"{"channel_id":"10","id":"21","author":{"id":"4","username":"renamed","global_name":"Nobody"}}"#,
+            true,
+        ),
+    ] {
+        crate::api::state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+        assert_eq!(ids(&rig.storage(NAME)) == ["4"], visible, "{event}");
+    }
     rig.after("find-user", r#"{"query":"alice"}"#);
     assert_eq!(ids(&rig.storage(NAME)), ["1"]);
     let blocked = r#"{"id":"1","type":2}"#;

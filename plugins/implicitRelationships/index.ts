@@ -34,12 +34,14 @@ let generation = 0;
 let lookup: ReturnType<typeof setTimeout> | undefined;
 let lookupNonce: string | undefined;
 const missing = new Set<string>();
+const names = new Map<string, { name: string; username?: string; }>();
 
 function reset() {
     clearTimeout(lookup);
     lookup = undefined;
     lookupNonce = undefined;
     missing.clear();
+    names.clear();
     generation++;
     ranks = undefined;
     status = search = "";
@@ -146,11 +148,13 @@ function render(modal: boolean): Equicord.UiNode {
         const query = search.trim().toLowerCase();
         const users = [];
         missing.clear();
+        names.clear();
         for (const { id, rank, name, username } of implicitUsers(ranks)) {
             if (!name) {
                 missing.add(id);
                 continue;
             }
+            names.set(id, { name, username });
             if (!`${name} ${username ?? ""} ${id}`.toLowerCase().includes(query)) continue;
             users.push({ id, name, username, rank });
         }
@@ -192,6 +196,15 @@ function handleAction(action: string, value?: string) {
 function refresh() {
     equicord.refreshSettingsTab();
     panel?.update({ body: render(true) });
+}
+
+function refreshName(data: Record<string, any>) {
+    const user = data.author ?? data.user;
+    if (!user?.username) return;
+    const previous = names.get(user.id);
+    if (missing.has(user.id) || previous && (previous.username !== user.username || previous.name !== (user.global_name || user.username))) {
+        refresh();
+    }
 }
 
 function showImplicit() {
@@ -244,15 +257,9 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
-        MESSAGE_CREATE({ author }) {
-            if (author?.username && missing.has(author.id)) refresh();
-        },
-        GUILD_MEMBER_ADD({ user }) {
-            if (user?.username && missing.has(user.id)) refresh();
-        },
-        GUILD_MEMBER_UPDATE({ user }) {
-            if (user?.username && missing.has(user.id)) refresh();
-        },
+        MESSAGE_CREATE: refreshName,
+        GUILD_MEMBER_ADD: refreshName,
+        GUILD_MEMBER_UPDATE: refreshName,
         GUILD_MEMBERS_CHUNK({ members, nonce }) {
             if (!lookupNonce || nonce !== lookupNonce || !Array.isArray(members) || !missing.size) return;
             let changed = false;
