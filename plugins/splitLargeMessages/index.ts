@@ -130,16 +130,14 @@ definePlugin({
         async function sendNext(index: number) {
             if (!running || index >= count) return;
             const offset = (index - firstFiles) * ATTACHMENT_LIMIT;
+            const body: Record<string, Equicord.Json> = { content: chunks[index] ?? "" };
+            if (message.flags) body.flags = message.flags;
+            if (message.allowedMentions) body.allowed_mentions = message.allowedMentions;
+            if (index === 0 && message.messageReference) body.message_reference = message.messageReference;
+            if (index === 0 && stickerIds.length) body.sticker_ids = stickerIds;
+            if (offset >= 0 && offset < uploads.length) body.attachments = uploads.slice(offset, offset + ATTACHMENT_LIMIT);
             try {
-                await RestAPI.post({
-                    url: `/channels/${channelId}/messages`,
-                    body: {
-                        content: chunks[index] ?? "",
-                        ...message.flags && { flags: message.flags },
-                        ...index === 0 && stickerIds.length && { sticker_ids: stickerIds },
-                        ...offset >= 0 && offset < uploads.length && { attachments: uploads.slice(offset, offset + ATTACHMENT_LIMIT) },
-                    },
-                });
+                await RestAPI.post({ url: `/channels/${channelId}/messages`, body });
             } catch {
                 const unsent = chunks.slice(index).join("");
                 let restored = false;

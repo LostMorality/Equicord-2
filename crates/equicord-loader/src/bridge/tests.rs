@@ -7472,7 +7472,12 @@ fn split_large_messages_splits_on_boundaries_and_respects_slowmode() {
     state::ingest("USER_UPDATE", r#"{"id":"100","premium_type":2}"#);
     assert_eq!(rig.send(&content), content);
     state::ingest("USER_UPDATE", r#"{"id":"100","premium_type":0}"#);
-    let payload = json!({"channelId":"1", "content":content}).to_string();
+    let reference = json!({"channel_id":"1","message_id":"42"});
+    let mentions = json!({"parse":[],"users":["1"],"replied_user":false});
+    let payload = json!({
+        "channelId":"1","content":content,"messageReference":reference,"allowedMentions":mentions
+    })
+    .to_string();
     assert!(matches!(rig.before("equicord:send", &payload), Some(Verdict::Drop)));
     rig.pump();
     assert_eq!(rest.lock().unwrap().len(), 1);
@@ -7484,6 +7489,10 @@ fn split_large_messages_splits_on_boundaries_and_respects_slowmode() {
     assert_eq!(calls[0]["path"], "/channels/1/messages");
     assert_eq!(calls[0]["body"]["content"], &content[..1501]);
     assert_eq!(calls[1]["body"]["content"], &content[1501..]);
+    assert_eq!(calls[0]["body"]["message_reference"], reference);
+    assert!(calls[1]["body"].get("message_reference").is_none());
+    assert_eq!(calls[0]["body"]["allowed_mentions"], mentions);
+    assert_eq!(calls[1]["body"]["allowed_mentions"], mentions);
     state::reset();
     plugins::unregister("SplitLargeMessages");
 }

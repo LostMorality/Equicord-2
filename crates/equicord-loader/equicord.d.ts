@@ -568,6 +568,7 @@ declare namespace Equicord {
         readonly tts?: boolean;
         readonly stickerIds?: string[];
         readonly messageReference?: { channel_id: string; message_id: string };
+        readonly allowedMentions?: { parse?: string[]; users?: string[]; roles?: string[]; replied_user?: boolean } | null;
         nonce: string;
         /** Added to the flags Discord gets, such as 4096 for a silent message or 4 to hide embeds. */
         flags: number;
