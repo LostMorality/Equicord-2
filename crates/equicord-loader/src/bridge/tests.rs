@@ -20958,6 +20958,37 @@ fn whos_watching_uses_avatar_changes_from_the_stream_guild_only() {
 }
 
 #[test]
+fn whos_watching_tracks_passive_avatar_changes_in_the_stream_server() {
+    use crate::api::state;
+    use crate::components::plugin_modal::OPENED;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"10","members":[{"user":{"id":"1","username":"nobody"},"avatar":"old"}]}]}"#,
+    );
+    rig.builtin("WhosWatching");
+    rig.after(
+        "STREAM_CREATE",
+        r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":["1"]}"#,
+    );
+    for (guild, avatar) in [("10", "updated"), ("20", "other")] {
+        let data = json!({"guild_id":guild,"updated_members":[{"user_id":"1","avatar":avatar}]}).to_string();
+        state::ingest("PASSIVE_UPDATE_V2", &data);
+        rig.after("PASSIVE_UPDATE_V2", &data);
+    }
+    rig.click("user_area", "WhosWatching", "stream-viewers", json!({}));
+    let list = OPENED.lock().unwrap().last().cloned().unwrap();
+    rig.disable("WhosWatching");
+    state::reset();
+    assert_eq!(
+        list["children"][1]["children"][0]["src"],
+        "https://cdn.discordapp.com/guilds/10/users/1/avatars/updated.png?size=256"
+    );
+}
+
+#[test]
 fn whos_watching_refreshes_late_viewers_and_uses_the_stream_servers_avatar() {
     use crate::api::state;
     use crate::components::plugin_modal::OPENED;

@@ -2,6 +2,7 @@ import { definePluginSettings } from "@api/Settings";
 import { GuildStore, RelationshipStore, UserStore } from "@api/Stores";
 import { addUserAreaButton, updateUserAreaButton } from "@api/UserArea";
 import { Devs, EquicordDevs } from "@utils/constants";
+import { memberEvents } from "@utils/memberEvents";
 import { avatarUrlFor } from "@utils/mentionAccessory";
 import { openModal } from "@utils/modal";
 import { openUserProfile } from "@utils/native";
@@ -124,18 +125,25 @@ function update({ stream_key, viewer_ids }: Stream) {
     refresh();
 }
 
-function memberChanged(member: Record<string, any>, event: string) {
-    const id = member.user?.id ?? member.user_id;
-    if (!id || !streamKey) return;
-    const watching = viewers.includes(id);
-    if (!watching && !avatarChanges.has(id)) return;
-    if (streamKey.startsWith(`guild:${member.guild_id}:`)) {
-        if (event === "GUILD_MEMBER_REMOVE") avatarChanges.set(id, null);
-        else if (member.avatar === null || typeof member.avatar === "string") avatarChanges.set(id, member.avatar);
-        if (avatarChanges.size > 1000) avatarChanges.delete(avatarChanges.keys().next().value!);
+function updateMembers(guildId: string, members: Record<string, any>[]) {
+    if (!streamKey) return;
+    const ids = new Set(viewers);
+    const local = streamKey.startsWith(`guild:${guildId}:`);
+    let changed = false;
+    for (const member of members) {
+        const id = member?.user?.id ?? member?.user_id;
+        if (!id) continue;
+        if (ids.has(id)) changed = true;
+        else if (!avatarChanges.has(id)) continue;
+        if (local && (member.avatar === null || typeof member.avatar === "string")) {
+            avatarChanges.set(id, member.avatar);
+            if (avatarChanges.size > 1000) avatarChanges.delete(avatarChanges.keys().next().value!);
+        }
     }
-    if (watching) refresh();
+    if (changed) refresh();
 }
+
+const members = memberEvents(updateMembers);
 
 definePlugin({
     name: "WhosWatching",
@@ -149,31 +157,22 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
-        MESSAGE_CREATE({ guild_id, author, member }) {
-            if (author?.id) memberChanged({ ...member, guild_id, user: author }, "MESSAGE_CREATE");
+        ...members,
+        MESSAGE_CREATE(message) {
+            if (!message.member && viewers.includes(message.author?.id)) refresh();
+            members.MESSAGE_CREATE(message);
         },
-        GUILD_MEMBER_ADD: memberChanged,
-        GUILD_MEMBER_UPDATE: memberChanged,
-        GUILD_MEMBER_REMOVE: memberChanged,
-        GUILD_MEMBERS_CHUNK({ guild_id, members }) {
-            if (!streamKey || !Array.isArray(members)) return;
-            const ids = new Set(viewers);
-            let changed = false;
-            for (const member of members) {
-                const id = member?.user?.id ?? member?.user_id;
-                if (streamKey.startsWith(`guild:${guild_id}:`)) avatarChanges.delete(id);
-                if (ids.has(id)) changed = true;
-            }
-            if (changed) refresh();
+        GUILD_MEMBER_REMOVE(member) {
+            updateMembers(member.guild_id, [{ ...member, avatar: null }]);
         },
         STREAM_CREATE: update,
         STREAM_UPDATE: update,
         STREAM_DELETE({ stream_key }: Stream) {
             if (stream_key === streamKey) clear();
         },
-        VOICE_STATE_UPDATE({ user_id, channel_id, self_stream }) {
+        VOICE_STATE_UPDATE({ user_id, channel_id, self_stream, guild_id, member }) {
             if (user_id === UserStore.getCurrentUser()?.id && (!channel_id || self_stream === false)) clear();
-            else if (viewers.includes(user_id)) refresh();
+            else updateMembers(guild_id, [{ user_id, ...member }]);
         },
     },
     stop: clear,
