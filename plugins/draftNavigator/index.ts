@@ -124,11 +124,14 @@ function refreshDrafts() {
     modal.update({ body: buildBody() });
 }
 
-function refreshRecipient(data: Record<string, any>) {
-    const id = data.author?.id ?? data.member?.user?.id ?? data.user?.id ?? data.id;
-    if (!modal || !id || !recipientNames.has(id)) return;
+function recipientChanged(id?: string) {
+    if (!id || !recipientNames.has(id)) return false;
     const user = UserStore.getUser(id);
-    if (user && recipientNames.get(id) !== (user.global_name || user.username || id)) refreshDrafts();
+    return user && recipientNames.get(id) !== (user.global_name || user.username || id);
+}
+
+function refreshRecipient(data: Record<string, any>) {
+    if (recipientChanged(data.author?.id ?? data.member?.user?.id ?? data.user?.id ?? data.id)) refreshDrafts();
 }
 
 function openDraftNavigator() {
@@ -203,6 +206,9 @@ definePlugin({
         MESSAGE_CREATE: refreshRecipient,
         GUILD_MEMBER_ADD: refreshRecipient,
         GUILD_MEMBER_UPDATE: refreshRecipient,
+        GUILD_MEMBERS_CHUNK({ members }) {
+            if (recipientNames.size && Array.isArray(members) && members.some(m => recipientChanged(m?.user?.id))) refreshDrafts();
+        },
         VOICE_STATE_UPDATE: refreshRecipient,
         RELATIONSHIP_ADD: refreshRecipient,
         RELATIONSHIP_UPDATE: refreshRecipient,

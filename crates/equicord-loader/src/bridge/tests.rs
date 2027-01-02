@@ -33525,6 +33525,11 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
             r#"{"guild_id":"20","channel_id":"22","user_id":"7","member":{"user":{"id":"7","username":"nobody","global_name":"New Name"}}}"#,
             "1 of 4 drafts",
         ),
+        (
+            "GUILD_MEMBERS_CHUNK",
+            r#"{"guild_id":"20","members":[{"user":{"id":"7","username":"nobody","global_name":null}}]}"#,
+            "0 of 4 drafts",
+        ),
     ] {
         state::ingest(event, data);
         rig.after(event, data);
