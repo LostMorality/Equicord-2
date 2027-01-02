@@ -30010,7 +30010,7 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
                 },
                 ui: {...equicord.ui, modals: {...equicord.ui.modals, open(options) {
                     panel = options;
-                    return {close(){}, update(){}};
+                    return {close(){}, update({body}) { equicord.storage.set("preview", body); }};
                 }}},
                 dataStore: {...equicord.dataStore, async get() { return []; },
                     async set(key, items) { equicord.storage.set(key, items[0]); }}
@@ -30032,6 +30032,11 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
     );
     assert_eq!(main["avatarDataUrl"], "data:image/gif;base64,AQMEBQ==");
     assert_eq!(server["avatarDataUrl"], "data:image/png;base64,AgMEBQ==");
+    let preview = &stored["preview"]["children"][3]["children"];
+    assert_eq!(preview[0]["type"], "image");
+    assert_eq!(preview[0]["src"], server["avatarDataUrl"]);
+    assert_eq!(preview[0]["size"], 56);
+    assert_eq!(preview[1]["text"], "Nickname\nLocal");
     assert_eq!(server["bannerDataUrl"], main["bannerDataUrl"]);
     assert_eq!(server["customStatus"], Value::Null);
     assert_eq!(

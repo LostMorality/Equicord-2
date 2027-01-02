@@ -237,10 +237,17 @@ function openPresets() {
             { type: "text", text: "Save cached profile details locally. Copy individual fields to your profile editor.", color: "muted" },
         ];
         if (preset) {
+            const text: Equicord.UiNode = { type: "text", text: [preset.globalName, preset.pronouns, preset.bio].filter(Boolean).join("\n") || "No text fields" };
+            const src = preset.avatarDataUrl;
+            const size = settings.store.avatarSize;
+            const preview = typeof src === "string" && (
+                (src.startsWith("data:image/png;base64,") && src.length <= 512 * 1024 + 22)
+                || (src.startsWith("data:image/webp;base64,") && src.length <= 2 * 1024 * 1024 + 23)
+            );
             children.push(
                 { type: "select", id: "presets-" + activeSection, action: "select", value: String(index),
                     options: list.map((p, i) => ({ value: String(i), label: p.name })) },
-                { type: "text", text: [preset.globalName, preset.pronouns, preset.bio].filter(Boolean).join("\n") || "No text fields" },
+                preview ? row({ type: "image", src, size, radius: size / 2 }, text) : text,
                 row(button("bio", "Copy bio", !preset.bio), button("pronouns", "Copy pronouns", !preset.pronouns), button("globalName", "Copy name", !preset.globalName)),
                 row(button("up", "Move up", !index), button("down", "Move down", index === list.length - 1), button("rename", "Rename"), button("delete", confirming ? "Confirm delete" : "Delete")),
             );
