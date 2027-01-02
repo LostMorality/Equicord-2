@@ -40676,6 +40676,34 @@ fn shiki_codeblocks_copies_only_the_selected_fence_from_the_current_message() {
 }
 
 #[test]
+fn sidebar_chat_uses_a_full_cached_page_in_message_order() {
+    let mut rig = Rig::new();
+    crate::api::state::reset();
+    let requests = rig.record_rest();
+    for id in 1..=9 {
+        crate::api::state::ingest(
+            "MESSAGE_CREATE",
+            &json!({"id":id.to_string(),"channel_id":"154","content":"cached","author":{"id":"1","username":"nobody"}})
+                .to_string(),
+        );
+    }
+    rig.builtin("SidebarChat");
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"channelId":"154"}));
+    rig.pump();
+    let entry = crate::plugin_api::extensions::all_entries()
+        .into_iter()
+        .find(|entry| entry.owner == "SidebarChat" && entry.slot == "header_bar")
+        .unwrap();
+    let rows = entry.meta["popout"]["children"].as_array().unwrap();
+    assert_eq!(rows[1]["children"][1]["action"], "jump:2");
+    assert_eq!(rows[8]["children"][1]["action"], "jump:9");
+    assert!(requests.lock().unwrap().is_empty());
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"action":"close"}));
+    rig.disable("SidebarChat");
+    crate::api::state::reset();
+}
+
+#[test]
 fn sidebar_chat_keeps_message_changes_while_loading_history() {
     let mut rig = Rig::new();
     crate::api::state::reset();

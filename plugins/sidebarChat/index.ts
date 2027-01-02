@@ -208,15 +208,17 @@ function changeMessages(change: Change) {
 
 async function openSidebar(channelId: string) {
     if (!running || !canOpenChannel(channelId)) return;
-    const changes: Change[] = [];
-    pending = changes;
+    pending = undefined;
     if (activeChannelId && activeChannelId !== channelId) {
         previousChannelId = activeChannelId;
     }
     activeChannelId = channelId;
     if (settings.store.persistSidebar) settings.store.sidebarChannelId = channelId;
-    sidebarMessages = MessageStore.getMessages(channelId, 8).slice().reverse();
+    sidebarMessages = MessageStore.getMessages(channelId, 8);
     renderPanel();
+    if (sidebarMessages.length === 8) return;
+    const changes: Change[] = [];
+    pending = changes;
     try {
         const response = await RestAPI.get<Message[]>({ url: `/channels/${channelId}/messages`, query: { limit: 8 } });
         if (pending !== changes || !Array.isArray(response.body)) return;
