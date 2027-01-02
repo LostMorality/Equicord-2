@@ -382,9 +382,10 @@ definePlugin({
             save();
         },
         GUILD_UPDATE(guild: { id: string; name?: string; icon?: string | null; }) {
-            if (!guild?.id || !guild.name || !(guild.id in lists.guilds)) return;
-            lists.guilds[guild.id] = guild.name;
+            if (!guild?.id || !(guild.id in lists.guilds) || (!guild.name && guild.icon === undefined)) return;
+            if (guild.name) lists.guilds[guild.id] = guild.name;
             if (guild.icon) guildIcons.set(guild.id, `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png`);
+            else if (guild.icon === null) guildIcons.delete(guild.id);
             save();
         },
         GUILD_DELETE({ id, unavailable }: { id: string; unavailable?: boolean; }) {
@@ -408,6 +409,7 @@ definePlugin({
             const updated = groupName(channel);
             if (updated) lists.groups[channel.id] = updated;
             if (channel.icon) groupIcons.set(channel.id, `https://cdn.discordapp.com/channel-icons/${channel.id}/${channel.icon}.png`);
+            else if (channel.icon === null) groupIcons.delete(channel.id);
             save();
         },
         CHANNEL_DELETE({ id, type }: Group) {

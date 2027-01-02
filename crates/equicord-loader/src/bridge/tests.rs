@@ -6463,6 +6463,25 @@ fn relationship_notifier_toasts_removals_offline_and_live() {
     };
     assert_eq!(names("guilds"), json!({"11":"Kept Server","12":"New Server"}));
     assert_eq!(names("groups"), json!({"21":"a, b"}));
+    rig.after("GUILD_UPDATE", r#"{"id":"11","icon":"club"}"#);
+    rig.after("CHANNEL_UPDATE", r#"{"id":"21","type":3,"icon":"chat"}"#);
+    assert_eq!(
+        stored("guilds")["equicord:Map"][0][1]["iconURL"],
+        "https://cdn.discordapp.com/icons/11/club.png"
+    );
+    assert_eq!(
+        stored("groups")["equicord:Map"][0][1]["iconURL"],
+        "https://cdn.discordapp.com/channel-icons/21/chat.png"
+    );
+    rig.after("GUILD_UPDATE", r#"{"id":"11","icon":null}"#);
+    rig.after("CHANNEL_UPDATE", r#"{"id":"21","type":3,"icon":null}"#);
+    for key in ["guilds", "groups"] {
+        assert_eq!(
+            stored(key)["equicord:Map"][0][1]["iconURL"],
+            json!({"equicord:undefined":true})
+        );
+    }
+    assert_eq!(names("groups"), json!({"21":"a, b"}));
     rig.after("RELATIONSHIP_UPDATE", r#"{"id":"31","nickname":"Pal"}"#);
     assert_eq!(stored("friends"), json!({"friends":["31","41"],"requests":["42"]}));
 
