@@ -26,9 +26,9 @@ function syncVoice() {
     updateVoice(selfId ? VoiceStateStore.getVoiceStateForUser(selfId) : undefined);
 }
 
-function passiveVoice(data: Record<string, any>, event: string) {
+function refreshVoice(data: Record<string, any>) {
     if (!selfId) return;
-    const states = event === "PASSIVE_UPDATE_V1" ? data.voice_states : data.updated_voice_states;
+    const states = data.voice_states ?? data.updated_voice_states;
     if (Array.isArray(states) && states.some(vs => vs?.user_id === selfId)) {
         syncVoice();
     } else if (currentVoiceChannel && !VoiceStateStore.getVoiceStateForUser(selfId)) {
@@ -362,7 +362,10 @@ definePlugin({
     },
 
     gateway: {
-        GUILD_CREATE: recordSounds,
+        GUILD_CREATE(data) {
+            recordSounds(data);
+            refreshVoice(data);
+        },
         SOUNDBOARD_SOUNDS: recordSounds,
         GUILD_SOUNDBOARD_SOUNDS_UPDATE: recordSounds,
         GUILD_SOUNDBOARD_SOUND_CREATE: recordSound,
@@ -370,8 +373,9 @@ definePlugin({
         GUILD_SOUNDBOARD_SOUND_DELETE({ guild_id, sound_id }: Sound) {
             if (guild_id && sound_id) guildSounds.get(guild_id)?.delete(sound_id);
         },
-        GUILD_DELETE({ id }: { id: string }) {
-            guildSounds.delete(id);
+        GUILD_DELETE(data) {
+            guildSounds.delete(data.id);
+            refreshVoice(data);
         },
         READY(data: { user?: { id?: string; }; guilds?: SoundList[]; }) {
             guildSounds.clear();
@@ -381,8 +385,8 @@ definePlugin({
             syncVoice();
         },
         READY_SUPPLEMENTAL: syncVoice,
-        PASSIVE_UPDATE_V1: passiveVoice,
-        PASSIVE_UPDATE_V2: passiveVoice,
+        PASSIVE_UPDATE_V1: refreshVoice,
+        PASSIVE_UPDATE_V2: refreshVoice,
         VOICE_STATE_UPDATE(vs: { user_id?: string; channel_id?: string | null; self_deaf?: boolean; deaf?: boolean; }) {
             if (!selfId) {
                 const me = UserStore.getCurrentUser();

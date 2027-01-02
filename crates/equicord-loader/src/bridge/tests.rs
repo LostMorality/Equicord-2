@@ -12377,8 +12377,9 @@ fn exit_sounds_waits_for_playback_and_cancels_stale_disconnects() {
         })({...equicord,
             stores:{...equicord.stores,me:()=>({id:"100"})},
             native:{...equicord.native,showToast: text=>equicord.storage.set("error",text)},
-            RestAPI:{post:()=>new Promise((resolve,reject)=>{
+            RestAPI:{post:({url})=>new Promise((resolve,reject)=>{
                 pending.push({resolve,reject});
+                equicord.storage.set("url",url);
                 equicord.storage.set("requests",(equicord.storage.get("requests") || 0) + 1);
             })},
             gateway:{...equicord.gateway,send:(op,d)=>equicord.storage.set("sent",[
@@ -12455,6 +12456,20 @@ fn exit_sounds_waits_for_playback_and_cancels_stale_disconnects() {
     rig.after("PASSIVE_UPDATE_V1", deafened);
     rig.before("equicord:out:VOICE_STATE_UPDATE", leave);
     assert_eq!(rig.storage(plugin)["requests"], 4);
+    let guild = r#"{"id":"77","voice_states":[{"user_id":"100","channel_id":"33","deaf":false}]}"#;
+    state::ingest("GUILD_CREATE", guild);
+    rig.after("GUILD_CREATE", guild);
+    assert!(matches!(
+        rig.before("equicord:out:VOICE_STATE_UPDATE", leave),
+        Some(Verdict::Drop)
+    ));
+    assert_eq!(rig.storage(plugin)["requests"], 5);
+    assert_eq!(rig.storage(plugin)["url"], "/channels/33/send-soundboard-sound");
+    state::ingest("GUILD_DELETE", r#"{"id":"77"}"#);
+    rig.after("GUILD_DELETE", r#"{"id":"77"}"#);
+    rig.after("test:finish", "{}");
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["sent"], json!([frame, frame]));
     state::reset();
     rig.disable(plugin);
     settings_model::remove("plugins.ExitSounds.soundId");
