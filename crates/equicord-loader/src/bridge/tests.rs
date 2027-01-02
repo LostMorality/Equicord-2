@@ -22022,6 +22022,63 @@ fn whos_watching_uses_avatar_changes_from_the_stream_guild_only() {
 }
 
 #[test]
+fn whos_watching_resolves_viewers_from_member_updates() {
+    use crate::api::state;
+    use crate::plugin_api::extensions::visible_for_slot;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest("READY", r#"{"user":{"id":"848339671629299742"}}"#);
+    rig.builtin("WhosWatching");
+    rig.after(
+        "STREAM_CREATE",
+        r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":["1"]}"#,
+    );
+    for (event, data, name) in [
+        (
+            "GUILD_MEMBER_LIST_UPDATE",
+            json!({"guild_id":"10","ops":[{"item":{"member":{"user":{"id":"1","username":"nobody"}}}}]}),
+            "nobody",
+        ),
+        (
+            "PASSIVE_UPDATE_V2",
+            json!({"guild_id":"10","updated_members":[{"user":{"id":"1","username":"nobody","global_name":"Reader"}}]}),
+            "Reader",
+        ),
+        (
+            "MESSAGE_REACTION_ADD",
+            json!({"guild_id":"10","user_id":"1","member":{"user":{"id":"1","username":"nobody","global_name":"Guest"}}}),
+            "Guest",
+        ),
+        (
+            "THREAD_MEMBERS_UPDATE",
+            json!({"guild_id":"10","added_members":[{"user_id":"1","member":{"user":{"id":"1","username":"nobody","global_name":"Writer"}}}]}),
+            "Writer",
+        ),
+        (
+            "READY_SUPPLEMENTAL",
+            json!({"guilds":[{"id":"10"}],"merged_members":[[{"user":{"id":"1","username":"nobody","global_name":"Member"}}]]}),
+            "Member",
+        ),
+        (
+            "VOICE_STATE_UPDATE",
+            json!({"guild_id":"10","channel_id":"11","user_id":"1","member":{"user":{"id":"1"}}}),
+            "Member",
+        ),
+    ] {
+        state::ingest(event, &data.to_string());
+        rig.after(event, &data.to_string());
+        let entry = visible_for_slot("user_area")
+            .into_iter()
+            .find(|e| e.owner == "WhosWatching")
+            .unwrap();
+        assert_eq!(entry.meta["tooltip"], format!("Spectators (1)\n{name}"), "{event}");
+    }
+    rig.disable("WhosWatching");
+    state::reset();
+}
+
+#[test]
 fn whos_watching_tracks_passive_avatar_changes_in_the_stream_server() {
     use crate::api::state;
     use crate::components::plugin_modal::OPENED;
@@ -22037,11 +22094,19 @@ fn whos_watching_tracks_passive_avatar_changes_in_the_stream_server() {
         "STREAM_CREATE",
         r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":["1"]}"#,
     );
+    rig.after(
+        "STREAM_UPDATE",
+        r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":[]}"#,
+    );
     for (guild, avatar) in [("10", "updated"), ("20", "other")] {
         let data = json!({"guild_id":guild,"updated_members":[{"user_id":"1","avatar":avatar}]}).to_string();
         state::ingest("PASSIVE_UPDATE_V2", &data);
         rig.after("PASSIVE_UPDATE_V2", &data);
     }
+    rig.after(
+        "STREAM_UPDATE",
+        r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":["1"]}"#,
+    );
     rig.click("user_area", "WhosWatching", "stream-viewers", json!({}));
     let list = OPENED.lock().unwrap().last().cloned().unwrap();
     rig.disable("WhosWatching");

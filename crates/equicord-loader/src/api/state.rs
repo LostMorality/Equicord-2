@@ -788,6 +788,14 @@ fn record_guild(state: &mut ClientState, guild: &Value, self_member: Option<Valu
     state.guilds.insert(gid.to_owned(), compact(&summary));
 }
 
+fn record_member(state: &mut ClientState, guild: Option<&str>, member: &Value, user: Option<&str>) {
+    record_member_avatar(state, guild, member, user);
+    let account = &member["user"];
+    if account["username"].is_string() || account["bot"] == true {
+        record_user(state, account);
+    }
+}
+
 fn record_member_avatar(state: &mut ClientState, guild: Option<&str>, member: &Value, user: Option<&str>) {
     let Some(avatar) = member.get("avatar") else { return };
     let Some(guild) = guild.and_then(|id| id.parse().ok()) else {
@@ -862,8 +870,8 @@ fn record_voice_state(state: &mut ClientState, vs: &Value, guild_id: Option<&str
     let Some(uid) = vs.get("user_id").and_then(Value::as_str) else {
         return;
     };
-    if let Some(u) = member.get("user") {
-        record_user(state, u);
+    if member["user"]["username"].is_string() {
+        record_user(state, &member["user"]);
     }
     let guild = guild_id.or_else(|| vs["guild_id"].as_str());
     let profile = if member.get("avatar").is_some() {
@@ -1185,7 +1193,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                     .and_then(|me_id| ready_self_member(&data, index, me_id));
                 record_guild(state, g, me);
                 for member in array_items(&data["merged_members"][index]) {
-                    record_member_avatar(state, g["id"].as_str(), member, None);
+                    record_member(state, g["id"].as_str(), member, None);
                 }
             }
         }
@@ -1207,7 +1215,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             for (index, guild) in array_items(&data["guilds"]).enumerate() {
                 let gid = guild["id"].as_str();
                 for member in array_items(&data["merged_members"][index]) {
-                    record_member_avatar(state, guild["id"].as_str(), member, None);
+                    record_member(state, gid, member, None);
                 }
                 for vs in array_items(&guild["voice_states"]) {
                     record_voice_state(state, vs, gid, &vs["member"]);
@@ -1261,10 +1269,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 return;
             };
             for member in members {
-                record_member_avatar(state, data["guild_id"].as_str(), member, None);
-                if let Some(user) = member.get("user") {
-                    record_user(state, user);
-                }
+                record_member(state, data["guild_id"].as_str(), member, None);
             }
             let Some(raw) = data["guild_id"].as_str().and_then(|gid| state.guilds.get_mut(gid)) else {
                 return;
@@ -1308,10 +1313,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             }
         }
         "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" => {
-            record_member_avatar(state, data["guild_id"].as_str(), &data, None);
-            if data["user"]["username"].is_string() {
-                record_user(state, &data["user"]);
-            }
+            record_member(state, data["guild_id"].as_str(), &data, None);
             if let Some(uid) = member_user_id(&data)
                 && (Some(uid) == state.me_id.as_deref() || event == "GUILD_MEMBER_ADD")
                 && let Some(gid) = data["guild_id"].as_str()
@@ -1466,10 +1468,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             for op in array_items(&data["ops"]) {
                 for item in array_items(&op["items"]).chain(op.get("item")) {
                     let member = &item["member"];
-                    record_member_avatar(state, data["guild_id"].as_str(), member, None);
-                    if member["user"]["bot"].as_bool() == Some(true) {
-                        record_user(state, &member["user"]);
-                    }
+                    record_member(state, data["guild_id"].as_str(), member, None);
                     record_presence(state, &member["presence"]);
                 }
             }
@@ -1514,7 +1513,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             let mut members_by_id = HashMap::new();
             for member in array_items(&data[members]) {
                 let Some(user) = member_user_id(member) else { continue };
-                record_member_avatar(state, Some(guild), member, Some(user));
+                record_member(state, Some(guild), member, Some(user));
                 members_by_id.insert(user, member);
             }
             let mut active = HashSet::new();
@@ -1549,7 +1548,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         }
         "THREAD_MEMBERS_UPDATE" => {
             for entry in array_items(&data["added_members"]) {
-                record_member_avatar(
+                record_member(
                     state,
                     data["guild_id"].as_str(),
                     &entry["member"],
@@ -1585,7 +1584,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         | "MESSAGE_REACTION_REMOVE_ALL"
         | "MESSAGE_REACTION_REMOVE_EMOJI" => {
             if event == "MESSAGE_REACTION_ADD" {
-                record_member_avatar(
+                record_member(
                     state,
                     data["guild_id"].as_str(),
                     &data["member"],

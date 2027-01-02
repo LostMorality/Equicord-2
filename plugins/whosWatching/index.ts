@@ -140,7 +140,6 @@ function updateMembers(guildId: string, members: Record<string, any>[]) {
         const id = member?.user?.id ?? member?.user_id;
         if (!id) continue;
         if (ids.has(id)) changed = true;
-        else if (!avatarChanges.has(id)) continue;
         if (local && (member.avatar === null || typeof member.avatar === "string")) {
             avatarChanges.set(id, member.avatar);
             if (avatarChanges.size > 1000) avatarChanges.delete(avatarChanges.keys().next().value!);
