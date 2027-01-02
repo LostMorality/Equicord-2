@@ -4,6 +4,7 @@ import { definePluginSettings, migratePluginToSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { registerStyle } from "@api/Styles";
 import { Devs, EquicordDevs, PermissionsBits } from "@utils/constants";
+import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
 import definePlugin, { OptionType } from "@utils/types";
 
 const TAG_DEFS = [
@@ -27,52 +28,10 @@ interface TagConfig {
 type TagConfigMap = Record<TagName, TagConfig>;
 
 let removeStyle: (() => void) | undefined;
-const memberRoles = new Map<string, string[] | null>();
 
-function updateMember(guildId: string, member: Record<string, any>, removed = false) {
-    const userId = member?.user?.id ?? member?.user_id;
-    if (!guildId || !userId || (!removed && !Array.isArray(member.roles))) return false;
-    const key = guildId + ":" + userId;
-    const previous = memberRoles.get(key);
-    if (removed ? previous === null : previous && previous.length === member.roles.length
-        && previous.every((role, i) => role === member.roles[i])) return false;
-    memberRoles.delete(key);
-    memberRoles.set(key, removed ? null : member.roles);
-    if (memberRoles.size > 4096) memberRoles.delete(memberRoles.keys().next().value!);
-    return true;
-}
-
-function updateMembers(guildId: string, members: unknown, voices?: unknown) {
-    let changed = false;
-    if (Array.isArray(voices)) {
-        for (const voice of voices) {
-            if (voice?.member && updateMember(guildId, { user_id: voice.user_id, ...voice.member })) changed = true;
-        }
-    }
-    if (Array.isArray(members)) {
-        for (const member of members) if (updateMember(guildId, member)) changed = true;
-    }
-    return changed;
-}
-
-function memberChanged(data: Record<string, any>, event: string) {
-    if (!updateMember(data.guild_id, data, event === "GUILD_MEMBER_REMOVE")) return;
-    const userId = data.user?.id ?? data.user_id;
+function refreshTags(userId?: string) {
     refreshMemberListDecorators(userId);
     refreshMessageDecorations(userId);
-}
-
-function clearGuild({ id }: { id: string }) {
-    const count = memberRoles.size;
-    for (const key of memberRoles.keys()) {
-        if (key.startsWith(id + ":")) memberRoles.delete(key);
-    }
-    if (memberRoles.size !== count) refreshTags();
-}
-
-function refreshTags() {
-    refreshMemberListDecorators();
-    refreshMessageDecorations();
 }
 
 function updateAppTag() {
@@ -140,7 +99,7 @@ migratePluginToSettings(true, "MoreUserTags", "NoAppsAllowed", "noAppsAllowed");
 
 const settings = definePluginSettings({
     dontShowForBots: {
-        onChange: refreshTags,
+        onChange: () => refreshTags(),
         description: "Don't show extra tags for bots (excluding webhooks)",
         type: OptionType.BOOLEAN,
         default: false,
@@ -152,7 +111,7 @@ const settings = definePluginSettings({
         onChange: updateAppTag,
     },
     showWebhookTagFully: {
-        onChange: refreshTags,
+        onChange: () => refreshTags(),
         description: "Show Webhook tag in followed channels like announcements",
         type: OptionType.BOOLEAN,
         default: false,
@@ -232,48 +191,7 @@ definePlugin({
     settings,
     start: updateAppTag,
     gateway: {
-        READY() {
-            memberRoles.clear();
-            refreshTags();
-        },
-        READY_SUPPLEMENTAL({ guilds, merged_members }) {
-            if (!Array.isArray(guilds)) return;
-            let changed = false;
-            for (const [index, guild] of guilds.entries()) {
-                if (guild?.id && updateMembers(guild.id, merged_members?.[index], guild.voice_states)) changed = true;
-            }
-            if (changed) refreshTags();
-        },
-        PASSIVE_UPDATE_V1({ guild_id, members, voice_states }) {
-            if (updateMembers(guild_id, members, voice_states)) refreshTags();
-        },
-        PASSIVE_UPDATE_V2({ guild_id, updated_members, updated_voice_states }) {
-            if (updateMembers(guild_id, updated_members, updated_voice_states)) refreshTags();
-        },
-        VOICE_STATE_UPDATE({ guild_id, user_id, member }) {
-            if (member) memberChanged({ guild_id, user_id, ...member }, "VOICE_STATE_UPDATE");
-        },
-        GUILD_CREATE: clearGuild,
-        GUILD_DELETE: clearGuild,
-        GUILD_MEMBER_ADD: memberChanged,
-        GUILD_MEMBER_UPDATE: memberChanged,
-        GUILD_MEMBER_REMOVE: memberChanged,
-        GUILD_MEMBERS_CHUNK({ guild_id, members }) {
-            if (updateMembers(guild_id, members)) refreshTags();
-        },
-        GUILD_MEMBER_LIST_UPDATE({ guild_id, ops }) {
-            if (!Array.isArray(ops)) return;
-            let changed = false;
-            for (const op of ops) {
-                for (const item of Array.isArray(op.items) ? op.items : [op.item]) {
-                    if (item?.member && updateMember(guild_id, item.member)) changed = true;
-                }
-            }
-            if (changed) refreshTags();
-        },
-        GUILD_ROLE_CREATE: refreshTags,
-        GUILD_ROLE_UPDATE: refreshTags,
-        GUILD_ROLE_DELETE: refreshTags,
+        ...memberRoleEvents(refreshTags),
         GUILD_UPDATE(data) {
             if (data.owner_id) refreshTags();
         },

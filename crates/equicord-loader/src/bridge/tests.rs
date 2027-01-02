@@ -16796,6 +16796,67 @@ fn no_pending_count_preserves_request_rows() {
 }
 
 #[test]
+fn show_roles_in_chat_uses_current_membership_for_badges_and_menus() {
+    use crate::api::state;
+    use crate::plugin_api::{extensions, message_accessories};
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("ShowRolesInChat");
+    state::ingest(
+        "GUILD_CREATE",
+        r#"{"id":"222","roles":[{"id":"10","name":"Reader","position":1},{"id":"20","name":"Writer","position":2}],
+            "members":[{"user_id":"1","roles":["10"]}]}"#,
+    );
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"42","channel_id":"23","guild_id":"222","author":{"id":"1"},"member":{"roles":["10"]}}"#,
+    );
+    let slot = "message_decoration";
+    let render = || message_accessories::resolve_nodes(slot, 23, 42, extensions::visible_for_slot(slot));
+    let menu =
+        r#"{"navId":"message","navIds":["message"],"channelId":"23","messageId":"42","guildId":"222","children":[]}"#;
+    for (event, data, role) in [
+        (
+            "GUILD_MEMBER_UPDATE",
+            r#"{"guild_id":"222","user":{"id":"1"},"roles":["20"]}"#,
+            "Writer",
+        ),
+        ("GUILD_MEMBER_REMOVE", r#"{"guild_id":"222","user":{"id":"1"}}"#, ""),
+        (
+            "GUILD_MEMBER_ADD",
+            r#"{"guild_id":"222","user":{"id":"1"},"roles":["10"]}"#,
+            "Reader",
+        ),
+        (
+            "PASSIVE_UPDATE_V2",
+            r#"{"guild_id":"222","updated_members":[{"user_id":"1","roles":["20"]}]}"#,
+            "Writer",
+        ),
+        (
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"222","user_id":"1","member":{"roles":[]}}"#,
+            "",
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        render();
+        rig.pump();
+        let nodes = render();
+        let rows = rig.before("equicord:context-menu-patch", menu);
+        if role.is_empty() {
+            assert!(nodes.is_empty(), "{event}");
+            assert!(!matches!(rows, Some(Verdict::Replace(rows)) if rows.contains("vc-hide-role-chat")));
+        } else {
+            assert_eq!(nodes[0].meta["node"]["tooltip"], role, "{event}");
+            assert!(matches!(rows, Some(Verdict::Replace(rows)) if rows.contains(&format!("Hide {role} in Chat"))));
+        }
+    }
+    state::reset();
+}
+
+#[test]
 fn show_roles_in_chat_can_restore_roles_even_after_hiding_every_role() {
     use crate::plugin_api::{extensions, message_accessories};
     let mut rig = Rig::new();

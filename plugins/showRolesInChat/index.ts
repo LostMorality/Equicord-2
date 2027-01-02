@@ -4,6 +4,7 @@ import { definePluginSettings } from "@api/Settings";
 import * as Storage from "@api/Storage";
 import { ChannelStore, GuildStore, MessageStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
+import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
 import definePlugin, { OptionType } from "@utils/types";
 
 const HIDDEN_ROLES_KEY = "hidden-role-ids";
@@ -85,7 +86,9 @@ function getGuildMemberRoles(
     if (!guild) return { roles: [] };
     const members: any[] = Array.isArray(guild.members) ? guild.members : [];
     const member = members.find(m => String(m?.user?.id ?? m?.user_id ?? "") === userId) ?? fallbackMember;
-    const roleIds = new Set<string>(Array.isArray(member?.roles) ? member.roles.map(String) : []);
+    const current = memberRoles.get(guildId + ":" + userId);
+    const ids = current === undefined ? member?.roles : current;
+    const roleIds = new Set<string>(Array.isArray(ids) ? ids.map(String) : []);
     const roles = (Array.isArray(guild.roles) ? guild.roles : [])
         .filter((r: any) => roleIds.has(String(r?.id)) && String(r?.id) !== String(guildId))
         .sort(compareRoles);
@@ -147,19 +150,12 @@ definePlugin({
     },
 
     stop() {
+        memberRoles.clear();
         while (cleanups.length) cleanups.pop()?.();
     },
 
     gateway: {
-        GUILD_MEMBER_UPDATE({ user }) {
-            if (user?.id) refreshMessageDecorations(user.id);
-        },
-        GUILD_ROLE_UPDATE() {
-            refreshMessageDecorations();
-        },
-        GUILD_ROLE_DELETE() {
-            refreshMessageDecorations();
-        },
+        ...memberRoleEvents(refreshMessageDecorations),
         "equicord:extension-context"({ slot, owner, action, channelId, messageId, pointer }: Equicord.UiClickEvent) {
             if (slot !== "message_decoration" || owner !== "ShowRolesInChat" || !action || !channelId || !messageId || !pointer) return;
             const message = MessageStore.getMessage(channelId, messageId);
