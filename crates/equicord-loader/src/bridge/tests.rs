@@ -5051,6 +5051,15 @@ fn message_colors_render_hex_rgb_and_hsl_in_all_three_modes() {
     let view = rig.message_accessory(
         plugin,
         52,
+        507,
+        json!({"content":"hsl(60 °, 100%, 50%) HSL(180 ° 100% 50%) rgb(60 °, 100, 50) hsl(60, 100 °, 50)"}),
+    );
+    assert_eq!(view["children"].as_array().unwrap().len(), 2);
+    assert_eq!(view["children"][0]["color"], "#ffff00");
+    assert_eq!(view["children"][1]["color"], "#00ffff");
+    let view = rig.message_accessory(
+        plugin,
+        52,
         506,
         json!({"content":"[#abc](https://example.org) [rgb(1,2,3)](<https://example.org>) rgba(255,0,0,+.5) rgba(0 0 255 / -1) hsla(0,100%,50%,.2) rgba(1,2,3) rgb(5%,6%,7%)"}),
     );

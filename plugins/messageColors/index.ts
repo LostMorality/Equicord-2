@@ -57,16 +57,16 @@ function parseColor(token: string) {
     }
     const body = token.slice(token.indexOf("(") + 1, -1).trim();
     const [channelsText, alpha, extra] = body.split("/");
-    const parts = channelsText.trim().split(/\s*,\s*|\s+/);
+    const rgb = token[0].toLowerCase() === "r";
+    const normalized = rgb ? channelsText : channelsText.replace(/^(\d+)\s*°(?=\s|,)/, "$1");
+    const parts = normalized.trim().split(/\s*,\s*|\s+/);
     if (alpha !== undefined) {
         if (parts.length !== 3 || extra !== undefined) return;
         parts.push(alpha.trim());
     }
-    if (/^hsla?/i.test(token)) parts[0] = parts[0].replace(/°$/, "");
     if (parts.length !== (/^rgba/i.test(token) ? 4 : 3)) return;
     if (parts.slice(0, 3).some(p => !/^\d+%?$/.test(p))) return;
     const values = parts.map(parseFloat);
-    const rgb = token[0].toLowerCase() === "r";
     let channels: number[];
     if (rgb) {
         if (parts.slice(0, 3).some(p => p.endsWith("%"))) return;
