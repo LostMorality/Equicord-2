@@ -53,11 +53,13 @@ export function trackTyping(refresh: () => void) {
         for (const [channelId, users] of channels) {
             for (const typist of users.values()) {
                 const member = updates.get(typist.id);
-                if (!member || ChannelStore.getChannel(channelId)?.guild_id !== guildId) continue;
+                if (!member) continue;
                 const { user, nick, avatar, roles } = member;
-                if (nick !== undefined) typist.nick = nick;
-                if (avatar !== undefined) typist.memberAvatar = avatar;
-                if (Array.isArray(roles)) typist.roles = roles;
+                if (ChannelStore.getChannel(channelId)?.guild_id === guildId) {
+                    if (nick !== undefined) typist.nick = nick;
+                    if (avatar !== undefined) typist.memberAvatar = avatar;
+                    if (Array.isArray(roles)) typist.roles = roles;
+                } else if (!user?.username && user?.avatar === undefined && !user?.global_name) continue;
                 if (user?.avatar !== undefined) typist.avatar = user.avatar;
                 typist.discriminator = user?.discriminator ?? typist.discriminator;
                 typist.displayName = user?.global_name || user?.username || typist.displayName;

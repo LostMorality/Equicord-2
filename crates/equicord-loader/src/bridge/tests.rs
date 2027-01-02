@@ -4463,6 +4463,22 @@ fn typing_tweaks_uses_current_friend_nicknames_only_in_dms() {
     state::ingest("RELATIONSHIP_REMOVE", r#"{"id":"1"}"#);
     rig.after("RELATIONSHIP_REMOVE", r#"{"id":"1"}"#);
     assert_eq!(typing_tweaks::current_state().users[0].name, "Reader");
+    let member = r#"{"guild_id":"10","user":{"id":"1","username":"nobody","global_name":"Writer","avatar":"global"},"nick":"Local","avatar":"server"}"#;
+    state::ingest("GUILD_MEMBER_UPDATE", member);
+    rig.after("GUILD_MEMBER_UPDATE", member);
+    let dm = typing_tweaks::current_state();
+    assert_eq!(dm.users[0].name, "Writer");
+    assert_eq!(
+        dm.users[0].avatar_url.as_deref(),
+        Some("https://cdn.discordapp.com/avatars/1/global.png?size=32")
+    );
+    rig.after("equicord:channel-select", r#"{"channelId":"12"}"#);
+    let guild = typing_tweaks::current_state();
+    assert_eq!(guild.users[0].name, "Local");
+    assert_eq!(
+        guild.users[0].avatar_url.as_deref(),
+        Some("https://cdn.discordapp.com/guilds/10/users/1/avatars/server.png?size=32")
+    );
     rig.disable("TypingTweaks");
     state::reset();
 }
