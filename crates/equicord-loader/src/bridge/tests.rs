@@ -14924,7 +14924,7 @@ fn better_search_maps_filters_pages_and_opens_only_hits() {
                             equicord.storage.set("boolean", equicord.storage.get("last").children[0].value);
                             await click("query", "slop:101");
                             await click("search");
-                            await click("query", "embedProvider:a&b embedProvider:a&b embedProvider:other");
+                            await click("query", "embedProvider:a&b embedProvider:a&b embedProvider:other slop:0 slop:0 slop:5 mentionEveryone:false mentionEveryone:true");
                             await click("search");
                             await click("query", 'fixture "literal slop:4 inside" slop: 0 mentionEveryone: FALSE embedType:image repliedToUserId: 12345678901234567');
                             await Promise.all([click("search"), click("search")]);
@@ -14949,8 +14949,13 @@ fn better_search_maps_filters_pages_and_opens_only_hits() {
     let state = rig.storage(NAME);
     let calls = state["calls"].as_array().unwrap_or_else(|| panic!("{state}"));
     assert_eq!(calls.len(), 3);
-    assert_eq!(calls[0]["url"], "/guilds/22/messages/search?embed_provider=a%26b");
+    assert_eq!(
+        calls[0]["url"],
+        "/guilds/22/messages/search?embed_provider=a%26b&slop=0&mention_everyone=false"
+    );
     assert_eq!(calls[0]["query"]["embed_provider"], "other");
+    assert_eq!(calls[0]["query"]["slop"], 5);
+    assert_eq!(calls[0]["query"]["mention_everyone"], true);
     assert_eq!(state["exact"], "embedType:image ");
     assert_eq!(state["boolean"], "mentionEveryone:true ");
     assert_eq!(state["completed"], "fixture embedType:image ");
