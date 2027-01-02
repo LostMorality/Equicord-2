@@ -13972,7 +13972,10 @@ fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
     let key = "plugins.MessageLinkEmbeds.automodEmbeds";
     settings_model::put(key, json!("prefer"));
     state::reset();
-    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":1}"#);
+    state::ingest(
+        "CHANNEL_CREATE",
+        r#"{"id":"100000000000000010","type":1,"recipients":[{"id":"1","username":"nobody","global_name":"Nobody"}]}"#,
+    );
     state::ingest(
         "MESSAGE_CREATE",
         &json!({
@@ -14004,6 +14007,7 @@ fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
         assert_eq!(children[i]["width"], width);
         assert_eq!(children[i]["height"], height);
     }
+    assert_eq!(children[4]["children"][1]["text"], "Direct Message - @Nobody");
 }
 
 #[test]

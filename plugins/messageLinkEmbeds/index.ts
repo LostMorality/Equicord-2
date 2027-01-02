@@ -1,7 +1,7 @@
 import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory } from "@api/MessageAccessories";
 import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
-import { ChannelStore, GuildStore, MessageStore } from "@api/Stores";
+import { ChannelStore, GuildStore, MessageStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import { messageMarkdown } from "@utils/inlineMarkdown";
 import { linkedChannel, messageLinks } from "@utils/messageLinks";
@@ -119,7 +119,15 @@ function storeCachedMessage(entry: CachedLinkedMsg): void {
 
 function channelLocationLabel(guildId: string, channelId: string): string {
     const ch = ChannelStore.getChannel(channelId);
-    if (ch?.type === 1) return "Direct Message";
+    if (ch?.type === 1) {
+        const recipient = ch.recipient_ids?.[0] ?? ch.recipients?.[0];
+        const id = typeof recipient === "string" ? recipient : recipient?.id;
+        const user = id && UserStore.getUser(id);
+        const member = ch.recipients?.[0];
+        const display = user?.global_name === undefined ? member?.global_name : user.global_name;
+        const name = display || user?.username || member?.username;
+        return name ? `Direct Message - @${name}` : "Direct Message";
+    }
     if (ch?.type === 3) return ch.name ? `Group DM - ${ch.name}` : "Group DM";
     const resolvedGuildId = ch?.guild_id ?? (guildId !== "@me" ? guildId : undefined);
     const guild = resolvedGuildId ? GuildStore.getGuild(resolvedGuildId) : undefined;
