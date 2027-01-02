@@ -171,8 +171,8 @@ definePlugin({
             scheduleExpiry();
         },
         GUILD_CREATE(guild: Record<string, any>) {
-            syncGuild(guild);
-            scheduleExpiry();
+            syncInvites(guild);
+            updateMembers(guild.id, guild.members ?? []);
         },
         GUILD_UPDATE: syncInvites,
         GUILD_DELETE({ id }: { id: string; }) {

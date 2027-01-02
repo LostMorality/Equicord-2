@@ -18375,6 +18375,7 @@ fn timeout_decorations_follow_passive_and_voice_members_across_sessions() {
                 json!({"guild_id":"222","mentions":[{"id":"1","member":{"communication_disabled_until":"2099-01-01T00:00:00Z"}}]}),
                 true,
             ),
+            (61, "GUILD_CREATE", json!({"id":"222","members":[cleared]}), false),
         ] {
             rig.after(event, &data.to_string());
             state::ingest(
