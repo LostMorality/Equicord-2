@@ -123,11 +123,6 @@ definePlugin({
                 for (const member of merged_members?.[index] ?? []) recordMember(guild.id, member);
             }
         },
-        GUILD_CREATE(g: Record<string, any>) {
-            if (typeof g?.id === "string" && Array.isArray(g.members)) {
-                for (const m of g.members) recordMember(g.id, m);
-            }
-        },
         GUILD_DELETE(g: Record<string, any>) {
             const guildId = typeof g?.id === "string" ? g.id : "";
             if (!guildId) return;

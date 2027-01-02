@@ -30594,6 +30594,8 @@ fn equicord_helper_rechecks_support_roles_after_member_changes() {
             json!({"guild_id":guild,"mentions":[{"id":"1","member":{"roles":roles}}]}),
             true,
         ),
+        ("GUILD_CREATE", json!({"id":guild,"members":[regular]}), false),
+        ("GUILD_CREATE", json!({"id":guild,"members":[helper]}), true),
     ] {
         rig.after(event, &data.to_string());
         rig.after(

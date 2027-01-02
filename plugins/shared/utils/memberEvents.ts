@@ -36,6 +36,9 @@ export function memberEvents(update: (guildId: string, members: Member[]) => voi
     }
 
     return {
+        GUILD_CREATE({ id, members }) {
+            if (id && Array.isArray(members)) update(id, members);
+        },
         READY_SUPPLEMENTAL({ guilds, merged_members }) {
             if (!Array.isArray(guilds)) return;
             for (const [index, guild] of guilds.entries()) {

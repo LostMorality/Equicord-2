@@ -162,6 +162,7 @@ definePlugin({
     },
 
     gateway: {
+        ...memberEvents(updateMembers),
         READY(data: Record<string, any>) {
             clear();
             for (const [index, guild] of (data.guilds ?? []).entries()) {
@@ -181,6 +182,5 @@ definePlugin({
             for (const key of timeouts.keys()) if (key.startsWith(id + ":")) timeouts.delete(key);
             scheduleExpiry();
         },
-        ...memberEvents(updateMembers),
     },
 });
