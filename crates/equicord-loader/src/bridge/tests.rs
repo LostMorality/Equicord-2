@@ -21267,6 +21267,35 @@ fn message_colors_preview_only_visible_literals() {
 }
 
 #[test]
+fn message_colors_refresh_visible_previews_when_display_options_change() {
+    use crate::plugin_api::{extensions, message_accessories};
+
+    let mut rig = Rig::new();
+    rig.builtin("MessageColors");
+    rig.message_accessory("MessageColors", 71, 75, json!({"content":"#abc #123456"}));
+    let render = || message_accessories::resolve(71, 75, extensions::visible_for_slot("message_accessory"), || None);
+    for (key, value, count, kind) in [
+        ("renderType", json!(2), 2, "badge"),
+        ("enableShortHexCodes", json!(false), 1, "badge"),
+        ("renderType", json!(0), 1, "row"),
+        ("blockView", json!(2), 1, "row"),
+    ] {
+        let setting = format!("plugins.MessageColors.{key}");
+        settings_model::put(&setting, value);
+        rig.engine.handle(Task::Setting(setting));
+        render();
+        rig.pump();
+        let nodes = render();
+        let rows = &nodes[0].entry.as_ref().unwrap().meta["node"]["children"];
+        assert_eq!(rows.as_array().unwrap().len(), count, "{key}");
+        assert_eq!(rows[0]["type"], kind, "{key}");
+        if key == "blockView" {
+            assert_eq!(rows[0]["children"].as_array().unwrap().len(), 3);
+        }
+    }
+}
+
+#[test]
 fn message_colors_respect_background_and_short_hex_options() {
     let mut rig = Rig::new();
     settings_model::put("plugins.MessageColors.renderType", json!(2));

@@ -1,3 +1,4 @@
+import { refreshMessageAccessories } from "@api/MessageAccessories";
 import { definePluginSettings } from "@api/Settings";
 import { EquicordDevs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
@@ -16,6 +17,7 @@ const BlockDisplayType = {
 
 const settings = definePluginSettings({
     renderType: {
+        onChange: () => refreshMessageAccessories(),
         type: OptionType.SELECT,
         description: "How to render colors",
         default: RenderType.FOREGROUND,
@@ -26,11 +28,13 @@ const settings = definePluginSettings({
         ],
     },
     enableShortHexCodes: {
+        onChange: () => refreshMessageAccessories(),
         type: OptionType.BOOLEAN,
         description: "Enable 3 char hex-code like #39f",
         default: true,
     },
     blockView: {
+        onChange: () => refreshMessageAccessories(),
         type: OptionType.SELECT,
         description: "Where to display colored block",
         default: BlockDisplayType.RIGHT,
