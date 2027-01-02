@@ -16010,6 +16010,50 @@ fn rich_magnet_links_open_only_the_selected_topic() {
 }
 
 #[test]
+fn url_highlighter_matches_masked_destinations_only_when_embeds_are_enabled() {
+    use crate::api::{gateway, state};
+
+    let mut rig = Rig::new();
+    state::reset();
+    gateway::enable_local();
+    settings_model::put(
+        "plugins.UrlHighlighter.patterns",
+        json!([{"pattern":"*","color":"#123456"}]),
+    );
+    rig.builtin("UrlHighlighter");
+    let message = json!({"content":"[https://label.test](https://target.test/a_(b)) https://plain.test"});
+    let mut results = Vec::new();
+    for (id, enabled) in [(11, false), (12, true)] {
+        settings_model::set("plugins.UrlHighlighter.highlightEmbeds", enabled);
+        let Some(Verdict::Replace(out)) = rig.before("MESSAGE_CREATE", &message.to_string()) else {
+            panic!("expected highlighted links");
+        };
+        let content = serde_json::from_str::<Value>(&out).unwrap()["content"].clone();
+        let node = rig.message_accessory("UrlHighlighter", 10, id, message.clone());
+        let hosts = node["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|child| child["text"].clone())
+            .collect::<Vec<_>>();
+        results.push((content, hosts));
+    }
+    rig.disable("UrlHighlighter");
+    gateway::disable_local();
+    state::reset();
+    assert_eq!(
+        results[0].0,
+        "[https://label.test](https://target.test/a_(b)) __https://plain.test__"
+    );
+    assert_eq!(results[0].1, [json!("plain.test")]);
+    assert_eq!(
+        results[1].0,
+        "__[https://label.test](https://target.test/a_(b))__ __https://plain.test__"
+    );
+    assert_eq!(results[1].1, [json!("target.test"), json!("plain.test")]);
+}
+
+#[test]
 fn url_highlighter_colors_cached_hosts_and_skips_spoilers_and_code() {
     use crate::api::{gateway, state};
     let mut rig = Rig::new();
