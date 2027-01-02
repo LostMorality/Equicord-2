@@ -91,7 +91,7 @@ function fetchReply(channelId: string, messageId: string, parentChannelId?: stri
 }
 
 function hydrateReply(msg: Record<string, any>, fetchMissing = false): boolean {
-    if (!msg?.message_reference?.message_id || msg.referenced_message) return false;
+    if (!msg?.message_reference?.message_id || msg.referenced_message !== undefined) return false;
     if (msg.message_reference.type === 1) return false;
     const chId = String(msg.message_reference.channel_id ?? msg.channel_id ?? "");
     const refId = String(msg.message_reference.message_id);
@@ -128,7 +128,8 @@ definePlugin({
             if (!ref?.message_id || ref.type === 1 || message.referenced_message) return null;
             const target = ref.channel_id ?? channelId;
             if (!/^\d{17,20}$/.test(target) || !/^\d{17,20}$/.test(ref.message_id)) return null;
-            if (deletedReplies.has(`${target}:${ref.message_id}`)) {
+            if (message.referenced_message === null && message.type === 21) return null;
+            if (message.referenced_message === null || deletedReplies.has(`${target}:${ref.message_id}`)) {
                 return { type: "text", text: "Original message deleted", color: "muted", size: 12 };
             }
             const copy = { ...message };

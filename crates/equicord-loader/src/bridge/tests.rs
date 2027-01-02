@@ -15364,6 +15364,30 @@ fn valid_user_retries_after_rate_limits_and_prioritizes_the_last_five_hovers() {
 }
 
 #[test]
+fn valid_reply_keeps_deleted_originals_out_of_cached_replies() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("ValidReply");
+    rig.before(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"100000000000000010","id":"100000000000000099","content":"old"}"#,
+    );
+    let reply = json!({
+        "channel_id":"100000000000000010","id":"100000000000000100","type":19,
+        "message_reference":{"message_id":"100000000000000099"},"referenced_message":null
+    });
+    assert!(!matches!(
+        rig.before("MESSAGE_CREATE", &reply.to_string()),
+        Some(Verdict::Replace(_))
+    ));
+    let node = rig.message_accessory("ValidReply", 100000000000000010, 100000000000000100, reply);
+    assert_eq!(node["text"], "Original message deleted");
+    state::reset();
+}
+
+#[test]
 fn valid_reply_refreshes_visible_prompts_when_originals_are_deleted() {
     use crate::api::state;
     use crate::plugin_api::{extensions, message_accessories};
