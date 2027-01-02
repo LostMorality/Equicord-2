@@ -39534,10 +39534,10 @@ fn show_connections_displays_accounts_while_github_organizations_load() {
             code,
             r#"
         })({...equicord,stores:{...equicord.stores,profile:()=>({
-            connected_accounts:[{type:"github",name:"dev"},{type:"twitch",name:"viewer"}]
+            connected_accounts:[{type:"github",name:"dev"},{type:"twitch",name:"viewer"},{type:"github",name:"alt"}]
         })}},url=>new Promise(resolve=>{
             equicord.storage.set("calls",(equicord.storage.get("calls")??0)+1);
-            equicord.gateway.on("TEST_ORGS",()=>resolve({ok:true,json:async()=>[{login:"example"}]}));
+            equicord.gateway.on("TEST_ORGS",()=>resolve({ok:true,json:async()=>[{login:url.endsWith("/alt/orgs")?"other":"example"}]}));
         }));
     "#,
         ]
@@ -39548,7 +39548,7 @@ fn show_connections_displays_accounts_while_github_organizations_load() {
     test_sections(user, true);
     test_modal_sections(user);
     rig.pump();
-    assert_eq!(rig.storage(plugin)["calls"], 1);
+    assert_eq!(rig.storage(plugin)["calls"], 2);
     let initial = &test_sections(user, false)[0].2["children"];
     assert_eq!(initial[0]["action"], "https://github.com/dev");
     assert_eq!(initial[1]["action"], "https://www.twitch.tv/viewer");
@@ -39562,8 +39562,10 @@ fn show_connections_displays_accounts_while_github_organizations_load() {
         let children = &sections[0].2["children"];
         assert_eq!(children[1]["action"], "https://github.com/example");
         assert_eq!(children[2]["action"], "https://www.twitch.tv/viewer");
+        assert_eq!(children[3]["action"], "https://github.com/alt");
+        assert_eq!(children[4]["action"], "https://github.com/other");
     }
-    assert_eq!(rig.storage(plugin)["calls"], 1);
+    assert_eq!(rig.storage(plugin)["calls"], 2);
 }
 
 #[test]
