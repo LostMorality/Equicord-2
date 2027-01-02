@@ -11563,6 +11563,10 @@ fn clean_channel_name_one_ping_per_dm_and_voice_join_messages() {
     ));
     rig.before("THREAD_UPDATE", r#"{"id":"333","thread_metadata":{"locked":false}}"#);
     rig.before("THREAD_UPDATE", r#"{"id":"333","name":"🔥│renamed"}"#);
+    rig.before(
+        "THREAD_LIST_SYNC",
+        r#"{"guild_id":"77","threads":[{"id":"333","name":"🔥│synced","thread_metadata":{"archived":false}}]}"#,
+    );
     crate::api::gateway::enable_local();
     let mut set_ignored = |ids: &str| -> Vec<Value> {
         let key = "plugins.CleanChannelName.ignoredChannels";
@@ -11582,11 +11586,11 @@ fn clean_channel_name_one_ping_per_dm_and_voice_join_messages() {
     let frames = set_ignored("keep-ch,333");
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0]["t"], "THREAD_UPDATE");
-    assert_eq!(frames[0]["d"]["name"], "🔥│renamed");
+    assert_eq!(frames[0]["d"]["name"], "🔥│synced");
     assert_eq!(frames[0]["d"]["guild_id"], "77");
     assert_eq!(
         frames[0]["d"]["thread_metadata"],
-        json!({"archived":true,"locked":false})
+        json!({"archived":false,"locked":false})
     );
     crate::api::gateway::disable_local();
     settings_model::put("plugins.CleanChannelName.ignoredChannels", json!(""));

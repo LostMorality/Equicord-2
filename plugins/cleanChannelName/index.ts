@@ -105,11 +105,11 @@ function cleanChannel(ch: any, ignored: Set<string>, guildId?: string, update = 
     return true;
 }
 
-function cleanChannelList(list: any[] | undefined, ignored: Set<string>, guildId?: string): boolean {
+function cleanChannelList(list: any[] | undefined, ignored: Set<string>, guildId?: string, update = false): boolean {
     if (!Array.isArray(list)) return false;
     let changed = false;
     for (const ch of list) {
-        if (cleanChannel(ch, ignored, guildId)) changed = true;
+        if (cleanChannel(ch, ignored, guildId, update)) changed = true;
     }
     return changed;
 }
@@ -191,7 +191,7 @@ definePlugin({
         },
         THREAD_LIST_SYNC(data: any) {
             const guildId = typeof data?.guild_id === "string" ? data.guild_id : undefined;
-            if (cleanChannelList(data?.threads, getIgnored(), guildId)) return data;
+            if (cleanChannelList(data?.threads, getIgnored(), guildId, true)) return data;
         },
     },
 
