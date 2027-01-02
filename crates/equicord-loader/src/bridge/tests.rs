@@ -23737,7 +23737,9 @@ fn user_voice_show_refreshes_cached_rows_on_passive_joins_and_leaves() {
     state::reset();
     state::ingest(
         "READY",
-        r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"10","owner_id":"848339671629299742",
+        r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"10",
+            "roles":[{"id":"10","permissions":"0"},{"id":"2","permissions":"1024"}],
+            "members":[{"user":{"id":"848339671629299742"},"roles":["2"]}],
             "channels":[{"id":"22","guild_id":"10","name":"Voice","type":2}]}]}"#,
     );
     rig.builtin("UserVoiceShow");
@@ -23753,6 +23755,26 @@ fn user_voice_show_refreshes_cached_rows_on_passive_joins_and_leaves() {
         (
             "PASSIVE_UPDATE_V1",
             r#"{"guild_id":"10","voice_states":[{"user_id":"1","channel_id":"22","member":{"user":{"id":"1","username":"nobody"}}}]}"#,
+            true,
+        ),
+        (
+            "GUILD_ROLE_UPDATE",
+            r#"{"guild_id":"10","role":{"id":"2","permissions":"0"}}"#,
+            false,
+        ),
+        (
+            "GUILD_ROLE_UPDATE",
+            r#"{"guild_id":"10","role":{"id":"2","permissions":"1024"}}"#,
+            true,
+        ),
+        (
+            "GUILD_MEMBER_UPDATE",
+            r#"{"guild_id":"10","user":{"id":"848339671629299742"},"roles":[]}"#,
+            false,
+        ),
+        (
+            "GUILD_MEMBERS_CHUNK",
+            r#"{"guild_id":"10","members":[{"user":{"id":"848339671629299742"},"roles":["2"]}]}"#,
             true,
         ),
         (

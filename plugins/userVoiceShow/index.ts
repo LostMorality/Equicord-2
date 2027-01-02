@@ -30,28 +30,31 @@ const settings = definePluginSettings({
 const clickTimers = new Map<string, number>();
 const channels = new Map<string, string>();
 const participantNames = new Map<string, string>();
+const renderedGuilds = new Set<string>();
 
 function reset() {
     for (const timer of clickTimers.values()) clearTimeout(timer);
     clickTimers.clear();
+    renderedGuilds.clear();
     channels.clear();
     participantNames.clear();
 }
 
 function hydrate() {
+    renderedGuilds.clear();
     channels.clear();
     participantNames.clear();
     for (const voice of VoiceStateStore.getVoiceStates()) {
         if (voice.user_id && voice.channel_id) channels.set(voice.user_id, voice.channel_id);
     }
-    if (settings.store.showInMessages) refreshMessageDecorations();
-    if (settings.store.showInMemberList) refreshMemberListDecorators();
+    refreshRows();
 }
 
 function indicator(userId: string) {
     const voice = VoiceStateStore.getVoiceStateForUser(userId);
     const channel = voice?.channel_id && ChannelStore.getChannel(voice.channel_id);
     if (!voice || !channel) return null;
+    if (channel.guild_id) renderedGuilds.add(channel.guild_id);
     const dm = channel.type === 1 || channel.type === 3;
     const hidden = !dm && !PermissionStore.can(PermissionsBits.VIEW_CHANNEL, channel);
     if (hidden && !Settings.plugins.ShowHiddenChannels?.enabled) return null;
@@ -75,7 +78,7 @@ function indicator(userId: string) {
     return { icon: `icons/${icon}.svg`, tooltip };
 }
 
-function refreshRows(id: string) {
+function refreshRows(id?: string) {
     if (settings.store.showInMessages) refreshMessageDecorations(id);
     if (settings.store.showInMemberList) refreshMemberListDecorators(id);
 }
@@ -89,7 +92,13 @@ function participantChanged(user?: { id: string; username?: string; global_name?
     refreshChannel({ id: channel });
 }
 
-function participantUpdate({ user }: { user?: Parameters<typeof participantChanged>[0] }) {
+function refreshPermissions({ guild_id, id }: { guild_id?: string; id?: string }) {
+    const guild = guild_id ?? id;
+    if (guild && renderedGuilds.delete(guild)) refreshRows();
+}
+
+function participantUpdate({ guild_id, user }: { guild_id?: string; user?: Parameters<typeof participantChanged>[0] }) {
+    if (guild_id && user?.id === UserStore.getCurrentUser()?.id) refreshPermissions({ guild_id });
     participantChanged(user);
 }
 
@@ -165,6 +174,10 @@ definePlugin({
         READY_SUPPLEMENTAL: hydrate,
         GUILD_CREATE: hydrate,
         GUILD_DELETE: hydrate,
+        GUILD_UPDATE: refreshPermissions,
+        GUILD_ROLE_CREATE: refreshPermissions,
+        GUILD_ROLE_UPDATE: refreshPermissions,
+        GUILD_ROLE_DELETE: refreshPermissions,
         CHANNEL_CREATE: refreshChannel,
         CHANNEL_UPDATE: refreshChannel,
         CHANNEL_DELETE: refreshChannel,
@@ -174,11 +187,16 @@ definePlugin({
         },
         GUILD_MEMBER_ADD: participantUpdate,
         GUILD_MEMBER_UPDATE: participantUpdate,
+        GUILD_MEMBER_REMOVE: participantUpdate,
         RELATIONSHIP_ADD: participantUpdate,
         RELATIONSHIP_UPDATE: participantUpdate,
         CHANNEL_RECIPIENT_ADD: participantUpdate,
-        GUILD_MEMBERS_CHUNK({ members }) {
-            for (const member of members ?? []) participantChanged(member.user);
+        GUILD_MEMBERS_CHUNK({ guild_id, members }) {
+            const self = UserStore.getCurrentUser()?.id;
+            for (const member of members ?? []) {
+                if (self && (member.user?.id ?? member.user_id) === self) refreshPermissions({ guild_id });
+                participantChanged(member.user);
+            }
         },
         MESSAGE_CREATE({ author }) {
             participantChanged(author);
