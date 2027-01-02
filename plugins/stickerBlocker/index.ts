@@ -146,8 +146,9 @@ function attachUnblockButtons(messageId: string, removed: { id: string; name?: s
     accessoryDisposers.set(messageId, dispose);
 }
 
-function scrubStickers(msg: Record<string, any>, channelId: string = msg?.channel_id): boolean {
+function scrubStickers(msg: Record<string, any>, cachedChannelId?: string): boolean {
     if (!msg || typeof msg !== "object") return false;
+    const channelId = cachedChannelId ?? msg.channel_id;
     const blocked = parseBlockedIds();
     if (blocked.size === 0) return false;
 
@@ -155,11 +156,16 @@ function scrubStickers(msg: Record<string, any>, channelId: string = msg?.channe
     const originals: StickerFields = { ...previous?.originals };
     const removed = new Map<string, Sticker>();
     let changed = false;
+    let replaced = false;
     for (const field of fields) {
+        if (!cachedChannelId && originals[field] && field in msg) {
+            delete originals[field];
+            replaced = true;
+        }
         const items: Sticker[] = msg[field];
         if (!Array.isArray(items) || !items.some(s => blocked.has(s?.id))) continue;
         // A second block in the same channel sees the already filtered row.
-        const original = previous?.originals[field];
+        const original = originals[field];
         const visible = original?.filter(s => !previous?.stickers.some(hidden => hidden.id === s.id));
         if (!visible || visible.length !== items.length || visible.some((s, i) => s.id !== items[i].id)) {
             originals[field] = items;
@@ -167,12 +173,16 @@ function scrubStickers(msg: Record<string, any>, channelId: string = msg?.channe
         msg[field] = items.filter(s => !blocked.has(s?.id));
         changed = true;
     }
-    if (!changed || typeof msg.id !== "string" || !channelId) return changed;
+    if ((!changed && !replaced) || typeof msg.id !== "string" || !channelId) return changed;
 
     for (const list of Object.values(originals)) {
         for (const item of list) {
             if (blocked.has(item.id)) removed.set(item.id, item);
         }
+    }
+    if (!removed.size) {
+        forget(msg.id);
+        return changed;
     }
     if (!previous && removedByMessage.size >= MAX_REMOVED_TRACKED) {
         const oldest = removedByMessage.keys().next().value;
@@ -181,7 +191,7 @@ function scrubStickers(msg: Record<string, any>, channelId: string = msg?.channe
     const stickers = [...removed.values()];
     removedByMessage.set(msg.id, { channelId, originals, stickers });
     attachUnblockButtons(msg.id, stickers);
-    return true;
+    return changed;
 }
 
 function stickerMenuItem(id: string, channelId?: string | null) {

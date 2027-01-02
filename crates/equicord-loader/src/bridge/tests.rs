@@ -9045,6 +9045,29 @@ fn message_burst_keeps_queued_text_when_an_earlier_edit_arrives() {
 }
 
 #[test]
+fn sticker_blocker_restores_only_unchanged_fields_after_message_edits() {
+    use crate::api::state::{ingest, query, reset};
+
+    let mut rig = Rig::new();
+    reset();
+    settings_model::put("plugins.StickerBlocker.blockedStickers", json!("777"));
+    rig.builtin("StickerBlocker");
+    let message = json!({"id":"22","channel_id":"11","sticker_items":[{"id":"777"}],"stickers":[{"id":"777"}]});
+    let Some(Verdict::Replace(filtered)) = rig.before("MESSAGE_CREATE", &message.to_string()) else {
+        panic!("sticker was not hidden")
+    };
+    ingest("MESSAGE_CREATE", &filtered);
+    let edit = r#"{"id":"22","channel_id":"11","sticker_items":[{"id":"888"}]}"#;
+    rig.before("MESSAGE_UPDATE", edit);
+    ingest("MESSAGE_UPDATE", edit);
+    rig.disable("StickerBlocker");
+    let row = query("message", "11", "22");
+    assert_eq!(row["sticker_items"], json!([{"id":"888"}]));
+    assert_eq!(row["stickers"], message["stickers"]);
+    reset();
+}
+
+#[test]
 fn sticker_blocker_restores_history_in_order_and_preserves_legacy_fields() {
     use crate::api::state::{ingest, query, reset};
 
