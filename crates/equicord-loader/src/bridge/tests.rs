@@ -4455,6 +4455,22 @@ fn typing_tweaks_group_names_and_follow_the_active_composer() {
             .as_deref()
             .is_some_and(|url| url.contains("/guilds/10/users/101/avatars/hash.png"))
     );
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"10","user":{"id":"101","username":"nobody","discriminator":"1234"},"nick":"Reader","roles":["2"],"avatar":null}"#,
+    );
+    let current = typing_tweaks::current_state();
+    assert_eq!(current.users[0].name, "Reader");
+    assert_eq!(current.users[0].role_color.as_deref(), Some("#000001"));
+    assert_eq!(
+        current.users[0].avatar_url.as_deref(),
+        Some("https://cdn.discordapp.com/embed/avatars/4.png")
+    );
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"10","user":{"id":"101"},"nick":null}"#,
+    );
+    assert_eq!(typing_tweaks::current_state().users[0].name, "nobody");
     let key = "plugins.TypingTweaks.amITyping";
     settings_model::set(key, true);
     rig.engine.handle(Task::Setting(key.into()));
