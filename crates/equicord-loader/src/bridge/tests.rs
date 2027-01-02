@@ -43970,6 +43970,7 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
     rig.after("THREAD_DELETE", r#"{"id":"155"}"#);
     assert!(meta()["popout"].is_null());
 
+    crate::api::state::ingest("CHANNEL_CREATE", r#"{"id":"99","type":3,"recipient_ids":[]}"#);
     crate::api::state::ingest("CHANNEL_CREATE", r#"{"id":"156","type":1,"recipient_ids":["1"]}"#);
     rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"channelId":"156"}));
     rig.pump();
@@ -44007,16 +44008,32 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
             r#"{"channel_id":"155","id":"200","author":{"id":"1","username":"nobody","global_name":"Second"}}"#,
             "Second",
         ),
+        (
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"17","channel_id":"99","user_id":"1","member":{"user":{"id":"1","username":"nobody","global_name":"Voice"}}}"#,
+            "Voice",
+        ),
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            r#"{"channel_id":"99","user":{"id":"1","username":"nobody","global_name":"Group"}}"#,
+            "Group",
+        ),
     ] {
         crate::api::state::ingest(event, data);
         rig.after(event, data);
-        assert_eq!(meta()["popout"]["children"][0]["title"], name);
+        assert_eq!(meta()["popout"]["children"][0]["title"], name, "{event}");
         assert_eq!(
             meta()["popout"]["children"][1]["children"][0]["text"],
             format!("{name}: hello")
         );
     }
     rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({}));
+    rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"channelId":"158"}));
+    rig.pump();
+    let late = r#"{"lazy_private_channels":[{"id":"158","type":3,"name":"Group chat"}]}"#;
+    crate::api::state::ingest("READY_SUPPLEMENTAL", late);
+    rig.after("READY_SUPPLEMENTAL", late);
+    assert_eq!(meta()["popout"]["children"][0]["title"], "Group chat");
     rig.disable("SidebarChat");
     crate::api::state::reset();
 }

@@ -388,6 +388,10 @@ definePlugin({
         READY() {
             if (activeChannelId) renderPanel();
         },
+        READY_SUPPLEMENTAL({ lazy_private_channels }) {
+            if (!activeChannelId || !Array.isArray(lazy_private_channels)) return;
+            if (lazy_private_channels.some(channel => channel?.id === activeChannelId)) renderPanel();
+        },
         GUILD_CREATE({ id }) {
             if (activeChannelId && ChannelStore.getChannel(activeChannelId)?.guild_id === id) renderPanel();
         },
@@ -407,6 +411,12 @@ definePlugin({
         RELATIONSHIP_UPDATE: refreshRecipient,
         RELATIONSHIP_REMOVE: refreshRecipient,
         USER_UPDATE: refreshRecipient,
+        CHANNEL_RECIPIENT_ADD({ user }) {
+            refreshRecipient(user);
+        },
+        VOICE_STATE_UPDATE({ member }) {
+            refreshRecipient(member?.user);
+        },
         GUILD_MEMBER_ADD({ user }) {
             refreshRecipient(user);
         },
