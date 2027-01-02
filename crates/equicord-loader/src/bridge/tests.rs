@@ -40118,6 +40118,30 @@ fn keep_current_channel_restores_on_switch_and_waits_for_the_guild() {
     rig.after("READY", ready);
     rig.after("GUILD_CREATE", guild);
     assert_eq!(CHANNELS.lock().unwrap().as_slice(), [json!("@favorites")]);
+    let sync = r#"{"guild_id":"20","threads":[{"id":"45","type":11,"parent_id":"21"}]}"#;
+    for (account, event, data, channel, guild) in [
+        ("900", "THREAD_LIST_SYNC", sync, "45", Some("20")),
+        ("901", "THREAD_UPDATE", thread, "45", Some("20")),
+        ("902", "CHANNEL_UPDATE", dm, "33", None),
+    ] {
+        CHANNELS.lock().unwrap().clear();
+        rig.after(
+            "equicord:channel-select",
+            &json!({"channelId":channel,"guildId":guild}).to_string(),
+        );
+        let ready = json!({"user":{"id":account},"guilds":[]}).to_string();
+        state::ingest("READY", &ready);
+        rig.after("READY", &ready);
+        assert!(CHANNELS.lock().unwrap().is_empty());
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.after(event, data);
+        assert_eq!(
+            CHANNELS.lock().unwrap().as_slice(),
+            [json!([channel, guild])],
+            "{event}"
+        );
+    }
     state::reset();
 }
 
