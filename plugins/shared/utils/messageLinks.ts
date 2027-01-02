@@ -5,16 +5,18 @@ import { PermissionsBits } from "@utils/constants";
 interface LinkTarget {
     channelId: string;
     parentId?: string;
+    recipientId?: string;
     guildId?: string;
     sources: Set<string>;
 }
 
 export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
-    function refresh({ id }: { id: string }, event = "") {
-        if (!id) return;
+    function refresh({ id }: { id?: string }, event = "", recipients?: Set<string>) {
+        if (!id && !recipients?.size) return;
         const sources = new Set<string>();
         for (const [key, target] of targets) {
-            if (target.channelId !== id && target.guildId !== id && target.parentId !== id) continue;
+            const channelChanged = id && (target.channelId === id || target.guildId === id || target.parentId === id);
+            if (!channelChanged && !(target.recipientId && recipients?.has(target.recipientId))) continue;
             if (event.endsWith("_DELETE")) targets.delete(key);
             for (const source of target.sources) sources.add(source);
         }
@@ -28,7 +30,9 @@ export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
     function refreshMember(data: Record<string, any>) {
         if (!targets.size) return;
         const id = data.user?.id ?? data.user_id;
-        if (id && id === UserStore.getCurrentUser()?.id) refresh({ id: data.guild_id });
+        if (!id) return;
+        if (id === UserStore.getCurrentUser()?.id) refresh({ id: data.guild_id });
+        else refresh({}, "", new Set([id]));
     }
 
     return {
@@ -48,7 +52,8 @@ export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
         GUILD_MEMBERS_CHUNK({ guild_id, members }: Record<string, any>) {
             if (!targets.size || !Array.isArray(members)) return;
             const self = UserStore.getCurrentUser()?.id;
-            if (self && members.some(member => (member?.user?.id ?? member?.user_id) === self)) refresh({ id: guild_id });
+            const ids = new Set<string>(members.map(member => member?.user?.id ?? member?.user_id));
+            refresh({ id: self && ids.has(self) ? guild_id : undefined }, "", ids);
         },
     };
 }

@@ -26,6 +26,7 @@ interface CachedLinkedMsg {
     guildId: string;
     channelId: string;
     parentId?: string;
+    recipientId?: string;
     messageId: string;
     authorId?: string;
     attachmentsCount: number;
@@ -228,6 +229,7 @@ function channelLocation(guildId: string, channelId: string) {
         const display = user?.global_name === undefined ? member?.global_name : user.global_name;
         const name = display || user?.username || member?.username;
         return {
+            recipientId: id,
             label: name ? `Direct Message - @${name}` : "Direct Message",
             src: id && (user || member) ? avatarUrlFor(id, { ...member, ...user }).url : undefined,
         };
@@ -363,7 +365,8 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         if (!compact && ancestors.length < 3 && entry.authorId) {
             children.push(...renderLinks(entry.content, entry.authorId, [...ancestors, id], action + "/"));
         }
-        const { label, src } = channelLocation(entry.guildId, entry.channelId);
+        const { label, src, recipientId } = channelLocation(entry.guildId, entry.channelId);
+        entry.recipientId = recipientId;
         children.push({
             type: "row", gap: 4, action: openChannel ? action : undefined,
             children: [

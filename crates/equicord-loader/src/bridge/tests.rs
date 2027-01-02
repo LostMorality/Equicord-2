@@ -15620,6 +15620,34 @@ fn linked_previews_show_the_source_channels_icon_in_both_modes() {
             icon(3)["src"],
             "https://cdn.discordapp.com/icons/100000000000000001/a_club.gif?size=64"
         );
+        let rename = r#"{"guild_id":"100000000000000001","user":{"id":"1","username":"nobody","global_name":"Reader","avatar":"new"}}"#;
+        state::ingest("GUILD_MEMBER_UPDATE", rename);
+        rig.after("GUILD_MEMBER_UPDATE", rename);
+        let render = || {
+            let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
+            crate::plugin_api::message_accessories::resolve(100000000000000010, id, entries, || None)
+        };
+        render();
+        rig.pump();
+        let entry = render().into_iter().find_map(|child| child.entry).unwrap();
+        let location = &entry.meta["node"]["children"][0]["children"][2]["children"];
+        assert_eq!(location[1]["text"], "Direct Message - @Reader");
+        assert_eq!(
+            location[0]["src"],
+            "https://cdn.discordapp.com/avatars/1/new.png?size=256"
+        );
+        let chunk = r#"{"guild_id":"100000000000000001","members":[{"user":{"id":"1","username":"nobody","global_name":null,"avatar":"pic"}}]}"#;
+        state::ingest("GUILD_MEMBERS_CHUNK", chunk);
+        rig.after("GUILD_MEMBERS_CHUNK", chunk);
+        render();
+        rig.pump();
+        let entry = render().into_iter().find_map(|child| child.entry).unwrap();
+        let location = &entry.meta["node"]["children"][0]["children"][2]["children"];
+        assert_eq!(location[1]["text"], "Direct Message - @nobody");
+        assert_eq!(
+            location[0]["src"],
+            "https://cdn.discordapp.com/avatars/1/pic.png?size=256"
+        );
     }
     settings_model::remove(key);
     state::reset();
