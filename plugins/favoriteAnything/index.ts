@@ -167,8 +167,11 @@ function persistFavorites(): void {
     publishFavorites();
 }
 
-function isGif(item: Record<string, any>) {
-    return item.content_type === "image/gif" || /\.gif(?:[?#]|$)/i.test(item.url) || /\.gif(?:[?#]|$)/i.test(item.proxy_url);
+const IS_ANIMATED = 1 << 5;
+
+function isAnimated(item: Record<string, any>) {
+    return item.animated || item.srcIsAnimated || item.content_type === "image/gif"
+        || /\.gif(?:[?#]|$)/i.test(item.url) || /\.gif(?:[?#]|$)/i.test(item.proxy_url ?? item.proxyURL);
 }
 
 function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: string): FavoriteEntry[] {
@@ -191,7 +194,7 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
 
     for (const a of msg.attachments ?? []) {
         if (attachmentId && String(a?.id) !== attachmentId) continue;
-        if (!a || isGif(a)) continue;
+        if (!a || (a.flags & IS_ANIMATED) || isAnimated(a)) continue;
         const file = !/^(?:image|video)\//.test(a?.content_type ?? "") && !/\.(?:avif|jpe?g|png|webp|webm|mp4)$/i.test(a?.filename);
         add(a?.url || a?.proxy_url, a?.filename, {
             attachmentId: file ? a?.id : undefined,
@@ -217,7 +220,7 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
             continue;
         }
         for (const image of Array.isArray(e.images) && e.images.length ? e.images : [e.image]) {
-            if (!image?.url || image.animated || /\.gif(?:[?#]|$)/i.test(image.url)) continue;
+            if (!image?.url || isAnimated(image)) continue;
             add(image.url, e.title, {
                 preview: image.proxy_url ?? image.proxyURL, format: 1, width: image.width, height: image.height,
             });
@@ -246,10 +249,10 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
         for (const c of nodes) {
             if (!c || typeof c !== "object") continue;
             // Components V2 File (type 13) / Media Gallery (type 12)
-            if (c.file?.url && !isGif(c.file)) add(c.file.url, c.name || c.file.filename, {
+            if (c.file?.url && !isAnimated(c.file)) add(c.file.url, c.name || c.file.filename, {
                 attachmentId: c.id, size: c.size, contentType: c.file.content_type, description: c.description,
             });
-            if (c.media?.url && !isGif(c.media)) add(c.media.url, c.description, {
+            if (c.media?.url && !isAnimated(c.media)) add(c.media.url, c.description, {
                 preview: c.media.proxy_url, width: c.media.width, height: c.media.height,
                 format: c.media.content_type?.startsWith("video/") ? 2 : 1,
             });

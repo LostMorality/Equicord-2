@@ -27736,6 +27736,7 @@ fn favorite_anything_stars_only_the_selected_forwarded_media() {
         {"url":"https://example.invalid/watch","video":{"url":"https://example.invalid/b.mp4"},"thumbnail":{"proxy_url":"https://example.invalid/poster.png"}},
         {"type":"gifv","video":{"url":"https://example.invalid/animated.mp4"}},
         {"image":{"url":"https://example.invalid/animated.gif?width=10"}},
+        {"image":{"url":"https://example.invalid/proxied","proxy_url":"https://example.invalid/proxied.GIF?width=10"}},
         {"image":{"url":"https://example.invalid/a.png"}},
         {"thumbnail":{"url":"https://example.invalid/ignore.png"}},
         {"video":{"url":"https://example.invalid/clip.mp4","proxy_url":"https://example.invalid/video.webm","width":200,"height":240}}
@@ -27743,6 +27744,7 @@ fn favorite_anything_stars_only_the_selected_forwarded_media() {
         {"type":12,"items":[
             {"media":{"url":"https://example.invalid/animation","content_type":"image/gif"}},
             {"media":{"url":"https://example.invalid/gallery.GIF?size=128"}},
+            {"media":{"url":"https://example.invalid/animated.webp","srcIsAnimated":true}},
             {"media":{"url":"https://example.invalid/still.png","content_type":"image/png"}}
         ]},
         {"type":13,"file":{"url":"https://example.invalid/original","proxy_url":"https://example.invalid/file.gif"}}
@@ -27758,6 +27760,7 @@ fn favorite_anything_stars_only_the_selected_forwarded_media() {
         json!({"attachments":[
             {"id":"1","url":"https://example.invalid/photo.png","content_type":"image/png"},
             {"id":"2","url":"https://example.invalid/animated.gif"},
+            {"id":"4","url":"https://example.invalid/animated.png","flags":32},
             {"id":"3","url":"https://example.invalid/report.txt","content_type":"text/plain"}
         ]}),
     );
