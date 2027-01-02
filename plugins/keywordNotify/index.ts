@@ -122,8 +122,7 @@ function validateRegex(regex: string): string | null {
     }
 }
 
-function findMatch(msg: Record<string, any>, author: { id?: string; bot?: boolean; } | undefined, entries: KeywordEntry[]) {
-    const guildId = resolveGuildId(msg);
+function findMatch(msg: Record<string, any>, author: { id?: string; bot?: boolean; } | undefined, entries: KeywordEntry[], guildId?: string) {
     const channelId: string = msg.channel_id ?? "";
     const authorId: string = author?.id ? String(author.id) : "";
     const isBot = Boolean(author?.bot);
@@ -173,11 +172,13 @@ function processIncomingMessage(data: Record<string, any>, history?: { entries: 
     if (!data) return;
     const entries = history?.entries ?? loadEntries();
     if (!entries.length || (typeof data.content !== "string" && !Array.isArray(data.embeds))) return;
-    const cached = !history && data.channel_id && data.id && (!data.author || data.mentions === undefined)
+    const channelGuildId = resolveGuildId(data);
+    const cached = !history && data.channel_id && data.id && (!data.author || data.mentions === undefined || !channelGuildId)
         ? MessageStore.getMessage(String(data.channel_id), String(data.id))
         : undefined;
     const authorObj = data.author ?? cached?.author;
-    const match = findMatch(data, authorObj, entries);
+    const guildId = channelGuildId ?? cached?.guild_id;
+    const match = findMatch(data, authorObj, entries, guildId);
     if (match === undefined) return;
     const currentUserId = getSelfId();
     if (currentUserId) {
@@ -203,7 +204,7 @@ function processIncomingMessage(data: Record<string, any>, history?: { entries: 
                 content: preview,
                 highlight: match.highlight,
                 channelId: String(data.channel_id ?? ""),
-                guildId: resolveGuildId(data),
+                guildId,
                 timestamp: String(data.timestamp ?? cached?.timestamp ?? new Date().toISOString()),
             });
             if (history) return data;

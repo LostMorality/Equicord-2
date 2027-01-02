@@ -8550,6 +8550,39 @@ fn keyword_notify_keeps_existing_mentions_on_partial_edits() {
 }
 
 #[test]
+fn keyword_notify_checks_the_server_on_thread_and_partial_message_matches() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("KeywordNotify");
+    rig.after("READY", r#"{"user":{"id":"100"}}"#);
+    rig.ui_action("KeywordNotify", "keywords", "add", None);
+    rig.ui_action("KeywordNotify", "keywords", "regex:0", Some("phoenix"));
+    rig.ui_action("KeywordNotify", "keywords", "whitelist:0", Some("20"));
+    state::ingest(
+        "THREAD_LIST_SYNC",
+        r#"{"guild_id":"20","threads":[{"id":"11","type":11}]}"#,
+    );
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"12","guild_id":"20","id":"2","author":{"id":"1","username":"nobody"}}"#,
+    );
+    for (channel, id) in [("11", "1"), ("12", "2")] {
+        let edit = json!({"channel_id":channel,"id":id,"content":"phoenix"});
+        let Some(Verdict::Replace(out)) = rig.before("MESSAGE_UPDATE", &edit.to_string()) else {
+            panic!("missing keyword mention in {channel}");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(&out).unwrap()["mentions"],
+            json!([{"id":"100"}])
+        );
+        assert_eq!(rig.storage("KeywordNotify")["keywordLog"][0]["guildId"], "20");
+    }
+    rig.disable("KeywordNotify");
+    state::reset();
+}
+
+#[test]
 fn keyword_notify_matches_entries_injects_mention_and_manages_ui() {
     let mut rig = Rig::new();
     static JUMP: Mutex<Value> = Mutex::new(Value::Null);
