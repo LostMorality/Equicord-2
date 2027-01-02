@@ -42733,6 +42733,22 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
         rig.after(event, &relationship);
         assert_eq!(meta()["popout"]["children"][0]["title"], name);
     }
+    for (event, data, name) in [
+        (
+            "GUILD_MEMBER_UPDATE",
+            r#"{"guild_id":"17","user":{"id":"1","username":"nobody","global_name":"First"}}"#,
+            "First",
+        ),
+        (
+            "MESSAGE_CREATE",
+            r#"{"channel_id":"155","id":"200","author":{"id":"1","username":"nobody","global_name":"Second"}}"#,
+            "Second",
+        ),
+    ] {
+        crate::api::state::ingest(event, data);
+        rig.after(event, data);
+        assert_eq!(meta()["popout"]["children"][0]["title"], name);
+    }
     rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({}));
     rig.disable("SidebarChat");
     crate::api::state::reset();

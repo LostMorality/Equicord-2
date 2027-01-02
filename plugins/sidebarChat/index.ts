@@ -54,6 +54,7 @@ const openPopoutChannelIds = new Set<string>();
 let running = false;
 let activeChannelId = "";
 let activeGuildId: string | undefined;
+let activeRecipientId: string | undefined;
 let previousChannelId = "";
 type Message = Record<string, any>;
 type Change = (messages: Message[]) => Message[];
@@ -193,6 +194,7 @@ function renderPanel() {
     const active = Boolean(activeChannelId);
     const channel = active ? ChannelStore.getChannel(activeChannelId) : undefined;
     activeGuildId = channel?.guild_id ?? undefined;
+    activeRecipientId = channel?.type === 1 ? channel.recipient_ids?.[0] : undefined;
     const name = getChannelTitle(channel);
     updateHeaderBarButton(BUTTON_ID, {
         icon: active ? "icons/PanelClosed.svg" : "icons/PanelOpen.svg",
@@ -288,10 +290,8 @@ function refreshChannel(channel: { id?: string; }) {
     if (activeChannelId && channel.id === activeChannelId) renderPanel();
 }
 
-function refreshRecipient(user: { id?: string; }) {
-    if (!activeChannelId || !user.id) return;
-    const channel = ChannelStore.getChannel(activeChannelId);
-    if (channel?.type === 1 && channel.recipient_ids?.[0] === user.id) renderPanel();
+function refreshRecipient(user?: { id?: string; }) {
+    if (activeRecipientId && user?.id === activeRecipientId) renderPanel();
 }
 
 function removeChannel(channel: { id?: string; }) {
@@ -387,6 +387,7 @@ definePlugin({
         syncPersistedPopoutWindows();
         openPopoutChannelIds.clear();
         activeChannelId = "";
+        activeRecipientId = undefined;
         previousChannelId = "";
         sidebarMessages = [];
         cleanups.splice(0).forEach(remove => remove());
@@ -415,8 +416,18 @@ definePlugin({
         RELATIONSHIP_UPDATE: refreshRecipient,
         RELATIONSHIP_REMOVE: refreshRecipient,
         USER_UPDATE: refreshRecipient,
+        GUILD_MEMBER_ADD({ user }) {
+            refreshRecipient(user);
+        },
+        GUILD_MEMBER_UPDATE({ user }) {
+            refreshRecipient(user);
+        },
+        GUILD_MEMBERS_CHUNK({ members }) {
+            if (!activeRecipientId || !Array.isArray(members)) return;
+            if (members.some(member => member?.user?.id === activeRecipientId)) renderPanel();
+        },
         MESSAGE_CREATE(message) {
-            if (message.channel_id !== activeChannelId) return;
+            if (message.channel_id !== activeChannelId) return refreshRecipient(message.author);
             changeMessages(messages => [...messages.filter(entry => entry.id !== message.id), message].slice(-8));
         },
         MESSAGE_UPDATE(message) {
