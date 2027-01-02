@@ -5,6 +5,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import { openModal } from "@utils/modal";
+import { timeoutEvents } from "@utils/timeoutEvents";
 import definePlugin, { OptionType } from "@utils/types";
 
 const badges = new Map<string, () => void>();
@@ -163,7 +164,10 @@ definePlugin({
     gateway: {
         READY(data: Record<string, any>) {
             clear();
-            for (const guild of data.guilds ?? []) syncGuild(guild);
+            for (const [index, guild] of (data.guilds ?? []).entries()) {
+                syncGuild(guild);
+                for (const member of data.merged_members?.[index] ?? []) syncMember(guild.id, member);
+            }
             scheduleExpiry();
         },
         GUILD_CREATE(guild: Record<string, any>) {
@@ -177,25 +181,6 @@ definePlugin({
             for (const key of timeouts.keys()) if (key.startsWith(id + ":")) timeouts.delete(key);
             scheduleExpiry();
         },
-        GUILD_MEMBER_UPDATE(member: Record<string, any>) {
-            updateMembers(member.guild_id, [member]);
-        },
-        GUILD_MEMBER_ADD(member: Record<string, any>) {
-            updateMembers(member.guild_id, [member]);
-        },
-        GUILD_MEMBER_REMOVE(member: Record<string, any>) {
-            updateMembers(member.guild_id, [{ ...member, communication_disabled_until: null }]);
-        },
-        GUILD_MEMBERS_CHUNK({ guild_id, members }) {
-            if (Array.isArray(members)) updateMembers(guild_id, members);
-        },
-        GUILD_MEMBER_LIST_UPDATE({ guild_id, ops }) {
-            const members = [];
-            for (const op of ops ?? []) {
-                if (op.item?.member) members.push(op.item.member);
-                for (const item of op.items ?? []) if (item.member) members.push(item.member);
-            }
-            updateMembers(guild_id, members);
-        },
+        ...timeoutEvents(updateMembers),
     },
 });

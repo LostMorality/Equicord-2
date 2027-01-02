@@ -16934,6 +16934,72 @@ fn show_roles_in_chat_can_restore_roles_even_after_hiding_every_role() {
 }
 
 #[test]
+fn timeout_decorations_follow_passive_and_voice_members_across_sessions() {
+    use crate::api::state;
+    use crate::plugin_api::{extensions, message_accessories};
+
+    for plugin in ["ShowHiddenThings", "ShowTimeoutDuration"] {
+        let mut rig = Rig::new();
+        state::reset();
+        settings_model::set("plugins.ShowTimeoutDuration.enabled", false);
+        rig.builtin(plugin);
+        let member = json!({"user_id":"1","communication_disabled_until":"2099-01-01T00:00:00Z"});
+        let cleared = json!({"user_id":"1","communication_disabled_until":null});
+        let slot = "message_decoration";
+        let render = |id| message_accessories::resolve_nodes(slot, 23, id, extensions::visible_for_slot(slot));
+        for (id, event, data, active) in [
+            (
+                50,
+                "READY_SUPPLEMENTAL",
+                json!({"guilds":[{"id":"222"}],"merged_members":[[member]]}),
+                true,
+            ),
+            (
+                51,
+                "PASSIVE_UPDATE_V1",
+                json!({"guild_id":"222","members":[cleared]}),
+                false,
+            ),
+            (
+                52,
+                "PASSIVE_UPDATE_V2",
+                json!({"guild_id":"222","updated_members":[member]}),
+                true,
+            ),
+            (
+                53,
+                "VOICE_STATE_UPDATE",
+                json!({"guild_id":"222","user_id":"1","member":{"communication_disabled_until":null}}),
+                false,
+            ),
+            (
+                54,
+                "PASSIVE_UPDATE_V2",
+                json!({"guild_id":"222","updated_voice_states":[{"user_id":"1","member":member}]}),
+                true,
+            ),
+            (55, "READY", json!({"guilds":[{"id":"222"}]}), false),
+            (
+                56,
+                "READY",
+                json!({"guilds":[{"id":"222"}],"merged_members":[[member]]}),
+                true,
+            ),
+        ] {
+            rig.after(event, &data.to_string());
+            state::ingest(
+                "MESSAGE_CREATE",
+                &json!({"id":id.to_string(),"channel_id":"23","guild_id":"222","author":{"id":"1","username":"nobody"}}).to_string(),
+            );
+            render(id);
+            rig.pump();
+            assert_eq!(!render(id).is_empty(), active, "{plugin} {event} {id}");
+        }
+        state::reset();
+    }
+}
+
+#[test]
 fn show_hidden_things_displays_cached_details_without_changing_roles() {
     use crate::plugin_api::{extensions, message_accessories};
     let mut rig = Rig::new();
