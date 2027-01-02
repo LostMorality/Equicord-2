@@ -8234,6 +8234,33 @@ fn toast_notifications_use_current_channels_and_only_literal_mentions() {
 }
 
 #[test]
+fn toast_titles_use_only_the_first_three_group_recipients_until_renamed() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    let mut rig = Rig::new();
+    let ready = json!({
+        "user":{"id":"100"},
+        "users":[{"id":"1","username":"nobody"},{"id":"4","username":"fourth"}],
+        "private_channels":[{"id":"16","type":3,"recipient_ids":["1","2","3","4"]}]
+    });
+    state::ingest("READY", &ready.to_string());
+    rig.builtin("ToastNotifications");
+    CARDS.store(true, Ordering::Relaxed);
+    let message = r#"{"channel_id":"16","author":{"id":"1","username":"nobody"},"content":"hi"}"#;
+    rig.after("MESSAGE_CREATE", message);
+    state::ingest("CHANNEL_UPDATE", r#"{"id":"16","name":"  renamed group  "}"#);
+    rig.after("MESSAGE_CREATE", message);
+    CARDS.store(false, Ordering::Relaxed);
+    assert_eq!(
+        card::drain().into_iter().map(|c| c.title).collect::<Vec<_>>(),
+        ["nobody", "renamed group"]
+    );
+    state::reset();
+}
+
+#[test]
 fn toast_clicks_ignore_deleted_channels_and_account_switches() {
     use crate::api::state;
     use crate::plugin_api::notifications::{CARDS, card};

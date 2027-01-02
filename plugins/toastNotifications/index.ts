@@ -268,8 +268,8 @@ definePlugin({
                 if (guild?.icon) icon = `https://cdn.discordapp.com/icons/${ch.guild_id}/${guild.icon}.png?size=128`;
             } else if (ch.type === 3) {
                 if (ch.icon) icon = `https://cdn.discordapp.com/channel-icons/${ch.id}/${ch.icon}.png?size=128`;
-                const recipients = ch.recipients ?? ch.recipient_ids?.map((id: string) => UserStore.getUser(id));
-                const rawGroup = ch.name?.trim() || (recipients?.map((user: any) => user?.username).filter(Boolean).slice(0, 3).join(", ") ?? "");
+                const recipients = ch.recipients?.slice(0, 3) ?? ch.recipient_ids?.slice(0, 3).map((id: string) => UserStore.getUser(id));
+                const rawGroup = ch.name?.trim() || (recipients?.map((user: any) => user?.username).filter(Boolean).join(", ") ?? "");
                 place = rawGroup.length > 20 ? `${rawGroup.slice(0, 20)}...` : rawGroup;
             }
             const text = messagePreview(msg);
