@@ -26,6 +26,7 @@ let removeButton: (() => void) | undefined;
 let panel: Equicord.CustomModalHandle | undefined;
 let streamKey = "";
 let viewers: string[] = [];
+const avatarChanges = new Map<string, string | null>();
 
 function spectators() {
     return viewers.flatMap(id => {
@@ -45,6 +46,10 @@ function render(): Equicord.UiNode {
         for (const member of GuildStore.getGuild(guildId)?.members ?? []) {
             const id = member?.user?.id ?? member?.user_id;
             if (id && member.avatar) avatars.set(id, member.avatar);
+        }
+        for (const [id, avatar] of avatarChanges) {
+            if (avatar) avatars.set(id, avatar);
+            else avatars.delete(id);
         }
     }
     const missing = viewers.length - users.length;
@@ -98,6 +103,7 @@ function refresh() {
 function clear() {
     streamKey = "";
     viewers = [];
+    avatarChanges.clear();
     removeButton?.();
     removeButton = undefined;
     panel?.close();
@@ -111,7 +117,21 @@ function update({ stream_key, viewer_ids }: Stream) {
         clear();
         streamKey = stream_key;
     }
-    if (Array.isArray(viewer_ids)) viewers = [...new Set(viewer_ids.filter(id => /^\d+$/.test(id) && id !== self))];
+    if (Array.isArray(viewer_ids)) {
+        const current = new Set(viewer_ids.filter(id => /^\d+$/.test(id) && id !== self));
+        for (const id of avatarChanges.keys()) if (!current.has(id)) avatarChanges.delete(id);
+        viewers = [...current];
+    }
+    refresh();
+}
+
+function memberChanged(member: Record<string, any>, event: string) {
+    if (!streamKey.startsWith(`guild:${member.guild_id}:`)) return;
+    const id = member.user?.id ?? member.user_id;
+    if (!viewers.includes(id)) return;
+    if (event === "GUILD_MEMBER_REMOVE") avatarChanges.set(id, null);
+    else if (member.avatar === null || typeof member.avatar === "string") avatarChanges.set(id, member.avatar);
+    else return;
     refresh();
 }
 
@@ -127,10 +147,20 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
-        GUILD_MEMBERS_CHUNK({ members }) {
+        GUILD_MEMBER_ADD: memberChanged,
+        GUILD_MEMBER_UPDATE: memberChanged,
+        GUILD_MEMBER_REMOVE: memberChanged,
+        GUILD_MEMBERS_CHUNK({ guild_id, members }) {
             if (!viewers.length || !Array.isArray(members)) return;
             const ids = new Set(viewers);
-            if (members.some(member => ids.has(member?.user?.id ?? member?.user_id))) refresh();
+            let changed = false;
+            for (const member of members) {
+                const id = member?.user?.id ?? member?.user_id;
+                if (!ids.has(id)) continue;
+                if (streamKey.startsWith(`guild:${guild_id}:`)) avatarChanges.delete(id);
+                changed = true;
+            }
+            if (changed) refresh();
         },
         STREAM_CREATE: update,
         STREAM_UPDATE: update,
