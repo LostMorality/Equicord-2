@@ -32,14 +32,12 @@ let search = "";
 let limit = 25;
 let generation = 0;
 let lookup: ReturnType<typeof setTimeout> | undefined;
-let lookupNonce: string | undefined;
 const missing = new Set<string>();
 const names = new Map<string, { name: string; username?: string; }>();
 
 function reset() {
     clearTimeout(lookup);
     lookup = undefined;
-    lookupNonce = undefined;
     missing.clear();
     names.clear();
     generation++;
@@ -81,7 +79,6 @@ function loadNames() {
     const guilds = GuildStore.getGuilds().map(g => g.id).filter(Boolean);
     const ids = [...missing];
     const nonce = String(BigInt(Date.now() - 1420070400000) << 22n);
-    lookupNonce = nonce;
     status = guilds.length ? "" : "No servers to search.";
     let offset = 0;
     function requestMembers() {
@@ -198,13 +195,15 @@ function refresh() {
     panel?.update({ body: render(true) });
 }
 
-function refreshName(data: Record<string, any>) {
-    const user = data.author ?? data.user;
-    if (!user?.username) return;
+function nameChanged(user?: { id: string; username?: string; global_name?: string | null; }) {
+    if (!user?.username) return false;
     const previous = names.get(user.id);
-    if (missing.has(user.id) || previous && (previous.username !== user.username || previous.name !== (user.global_name || user.username))) {
-        refresh();
-    }
+    if (!previous) return missing.has(user.id);
+    return previous.username !== user.username || previous.name !== (user.global_name || user.username);
+}
+
+function refreshName(data: Record<string, any>) {
+    if (nameChanged(data.author ?? data.user ?? data.member?.user)) refresh();
 }
 
 function showImplicit() {
@@ -260,13 +259,9 @@ definePlugin({
         MESSAGE_CREATE: refreshName,
         GUILD_MEMBER_ADD: refreshName,
         GUILD_MEMBER_UPDATE: refreshName,
-        GUILD_MEMBERS_CHUNK({ members, nonce }) {
-            if (!lookupNonce || nonce !== lookupNonce || !Array.isArray(members) || !missing.size) return;
-            let changed = false;
-            for (const member of members) {
-                if (member?.user?.username && missing.delete(member.user.id)) changed = true;
-            }
-            if (changed) refresh();
+        VOICE_STATE_UPDATE: refreshName,
+        GUILD_MEMBERS_CHUNK({ members }) {
+            if (Array.isArray(members) && members.some(member => nameChanged(member?.user))) refresh();
         },
     },
     toolboxActions: {

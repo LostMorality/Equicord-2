@@ -21769,6 +21769,16 @@ fn implicit_relationships_filters_and_ranks_cached_users() {
             r#"{"channel_id":"10","id":"21","author":{"id":"4","username":"renamed","global_name":"Nobody"}}"#,
             true,
         ),
+        (
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"10","channel_id":"11","user_id":"4","member":{"user":{"id":"4","username":"renamed","global_name":"Else"}}}"#,
+            false,
+        ),
+        (
+            "GUILD_MEMBERS_CHUNK",
+            r#"{"guild_id":"10","nonce":"other","members":[{"user":{"id":"4","username":"renamed","global_name":"Nobody"}}]}"#,
+            true,
+        ),
     ] {
         crate::api::state::ingest(event, data);
         rig.after(event, data);
