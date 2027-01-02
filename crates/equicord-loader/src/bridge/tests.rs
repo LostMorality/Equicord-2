@@ -16408,6 +16408,22 @@ fn gateway_enrichment_batch3_tidal_magnet_highlighter_image_link_and_better_invi
     );
     assert_eq!(public["children"][1]["text"], "Preview details");
     assert_eq!(public["children"][2]["text"], "75 members · 0 online");
+
+    let ready = r#"{"user":{"id":"1","username":"nobody"}}"#;
+    crate::api::state::ingest("READY", ready);
+    rig.after("READY", ready);
+    crate::api::rest::set_test_mock(Some(|req: &Value| {
+        assert!(req["path"].as_str().unwrap().starts_with("/invites/public"));
+        let text = json!({"code":"public","guild":{"id":"999","name":"New server"}}).to_string();
+        Ok(crate::api::rest::Response {
+            status: 200,
+            headers: Default::default(),
+            bytes: text.as_bytes().to_vec(),
+            text,
+        })
+    }));
+    let row = rig.message_accessory("BetterInvites", 101, 111, json!({"content":"discord.gg/public"}));
+    assert_eq!(row["children"][0]["label"], "Preview New server");
     crate::api::state::reset();
     assert_eq!(OPENED.lock().unwrap().len(), 1);
     plugins::unregister("TidalEmbeds");

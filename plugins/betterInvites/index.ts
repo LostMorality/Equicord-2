@@ -28,6 +28,11 @@ interface InviteInfo {
 const inviteCache = new Map<string, InviteInfo | null>();
 const inFlight = new Map<string, Promise<InviteInfo | null>>();
 
+function clearInvites() {
+    inviteCache.clear();
+    inFlight.clear();
+}
+
 function parseInviteBody(d: any): InviteInfo | null {
     if (!d || typeof d.code !== "string") return null;
     return {
@@ -56,21 +61,17 @@ function fetchInvite(code: string): Promise<InviteInfo | null> {
         url: `/invites/${encodeURIComponent(code)}`,
         query: { with_counts: true, with_expiration: true },
     })
-        .then(res => {
-            const info = parseInviteBody(res.body);
+        .then(res => parseInviteBody(res.body))
+        .catch(() => null)
+        .then(info => {
+            if (inFlight.get(code) !== promise) return null;
+            inFlight.delete(code);
             if (inviteCache.size >= MAX_CACHE) {
                 const oldest = inviteCache.keys().next().value;
                 if (oldest !== undefined) inviteCache.delete(oldest);
             }
             inviteCache.set(code, info);
             return info;
-        })
-        .catch(() => {
-            inviteCache.set(code, null);
-            return null;
-        })
-        .finally(() => {
-            inFlight.delete(code);
         });
 
     inFlight.set(code, promise);
@@ -191,9 +192,12 @@ definePlugin({
         });
     },
 
+    gateway: {
+        READY: clearInvites,
+    },
+
     stop() {
         removeMessageAccessory("BetterInvites");
-        inviteCache.clear();
-        inFlight.clear();
+        clearInvites();
     },
 });
