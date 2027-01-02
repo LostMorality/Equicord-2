@@ -62,6 +62,7 @@ definePlugin({
         CHANNEL_UPDATE: restoreChannel,
         THREAD_CREATE: restoreChannel,
         THREAD_UPDATE: restoreChannel,
+        READY_SUPPLEMENTAL: restore,
         THREAD_LIST_SYNC() {
             if (pending?.channelId) restore();
         },

@@ -185,6 +185,7 @@ definePlugin({
 
     gateway: {
         READY: closePicker,
+        READY_SUPPLEMENTAL: refreshPicker,
         GUILD_CREATE: refreshPicker,
         GUILD_UPDATE: refreshPicker,
         GUILD_DELETE: refreshPicker,

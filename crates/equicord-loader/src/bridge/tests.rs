@@ -14032,6 +14032,12 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
             json!(["open:missing", "open:other20"]),
         ),
         ("THREAD_DELETE", r#"{"id":"missing"}"#, json!(["open:other20"])),
+        (
+            "READY_SUPPLEMENTAL",
+            r#"{"lazy_private_channels":[{"id":"missing","type":3,"name":"test group"}]}"#,
+            json!(["open:missing", "open:other20"]),
+        ),
+        ("CHANNEL_DELETE", r#"{"id":"missing"}"#, json!(["open:other20"])),
     ] {
         state::ingest(event, data);
         rig.after(event, data);
@@ -43105,6 +43111,13 @@ fn keep_current_channel_restores_on_switch_and_waits_for_the_guild() {
         ("900", "THREAD_LIST_SYNC", sync, "45", Some("20")),
         ("901", "THREAD_UPDATE", thread, "45", Some("20")),
         ("902", "CHANNEL_UPDATE", dm, "33", None),
+        (
+            "903",
+            "READY_SUPPLEMENTAL",
+            r#"{"lazy_private_channels":[{"id":"33","type":1,"recipient_ids":["5"]}]}"#,
+            "33",
+            None,
+        ),
     ] {
         CHANNELS.lock().unwrap().clear();
         rig.after(
