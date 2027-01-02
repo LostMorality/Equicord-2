@@ -17854,6 +17854,9 @@ fn gateway_enrichment_batch3_tidal_magnet_highlighter_image_link_and_better_invi
         (107, "_discord.gg/public_"),
         (108, "Join DISCORD.COM/invite/public?event=42"),
         (110, "discord.gg/public or https://discord.gg/public"),
+        (112, "`https://discord.gg/equicord` discord.gg/public"),
+        (113, "||discord.gg/equicord|| discord.gg/public"),
+        (114, "discord.gg/public\n```\nhttps://discord.gg/equicord"),
         (
             109,
             "notdiscord.gg/equicord example.org/discord.gg/equicord (discord.gg/public)",

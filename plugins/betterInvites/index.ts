@@ -2,6 +2,7 @@ import { addMessageAccessory, removeMessageAccessory } from "@api/MessageAccesso
 import { RestAPI } from "@api/RestAPI";
 import { ChannelStore, PermissionStore, UserStore } from "@api/Stores";
 import { Devs, PermissionsBits } from "@utils/constants";
+import { CODE_OR_SPOILER } from "@utils/inlineMarkdown";
 import { avatarUrlFor } from "@utils/mentionAccessory";
 import { openModal } from "@utils/modal";
 import { openChannel, openUserProfile } from "@utils/native";
@@ -80,6 +81,7 @@ function fetchInvite(code: string): Promise<InviteInfo | null> {
 
 function extractCodes(content: string): string[] {
     if (!/discord\.gg\/|\/invite\//i.test(content)) return [];
+    content = content.replace(CODE_OR_SPOILER, " ");
     INVITE_RE.lastIndex = 0;
     const codes: string[] = [];
     const seen = new Set<string>();
