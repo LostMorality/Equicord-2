@@ -11,10 +11,17 @@ import { log } from "@utils/Logger";
 import { openUserProfile } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
+import { openDmForUser } from "../friendTags/search";
+
 const settings = definePluginSettings({
     notices: {
         type: OptionType.BOOLEAN,
         description: "Also show a notice at the top of your screen when removed (use this if you don't want to miss any notifications).",
+        default: false,
+    },
+    openDms: {
+        type: OptionType.BOOLEAN,
+        description: "Open DMs instead of the user's profile when clicking a notification.",
         default: false,
     },
     offlineRemovals: {
@@ -124,9 +131,10 @@ function roleChanges(previous: string[], current: string[]) {
 function notify(text: string, userId?: string, iconUrl?: string) {
     const user = userId && getCachedUser(userId);
     const icon = iconUrl ?? (user && user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png` : undefined);
+    const { openDms } = settings.store;
     showNotification({
         title: "Relationship Notifier", body: text, icon,
-        onClick: userId ? () => openUserProfile?.(userId) : undefined,
+        onClick: userId ? () => openDms ? openDmForUser(userId) : openUserProfile?.(userId) : undefined,
     });
     if (settings.store.notices) showNotice({ message: text, color: "WARNING" });
 }

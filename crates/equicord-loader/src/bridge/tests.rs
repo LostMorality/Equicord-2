@@ -5875,6 +5875,71 @@ fn relationship_notifier_uses_ready_before_an_older_sync_finishes() {
 }
 
 #[test]
+fn relationship_notifier_opens_the_selected_destination_on_click() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+
+    let mut rig = Rig::new();
+    state::reset();
+    let plugin = "RelationshipNotifier";
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name RelationshipNotifier\n"))
+        .unwrap();
+    rig.load(
+        plugin,
+        &[
+            "((equicord) => {",
+            code,
+            r#"})({...equicord,
+                native: {...equicord.native,
+                    openUserProfile: id => equicord.storage.set("profile", id),
+                    openChannel: id => equicord.storage.set("channel", id),
+                },
+                RestAPI: { async post(req) {
+                    equicord.storage.set("request", req);
+                    return { body: { id: "77" } };
+                } },
+            });"#,
+        ]
+        .concat(),
+    );
+    let ready = r#"{"user":{"id":"5"},"guilds":[],"private_channels":[{"id":"66","type":1,"recipient_ids":["1"]}],
+        "relationships":[{"id":"1","type":1,"user":{"username":"nobody"}},
+                         {"id":"848339671629299742","type":3,"user":{"username":"thororen"}}]}"#;
+    state::ingest("READY", ready);
+    rig.after("READY", ready);
+    rig.pump();
+    let click = |rig: &mut Rig, id: &str| {
+        CARDS.store(true, std::sync::atomic::Ordering::Relaxed);
+        rig.after("RELATIONSHIP_REMOVE", &json!({"id":id}).to_string());
+        rig.pump();
+        CARDS.store(false, std::sync::atomic::Ordering::Relaxed);
+        let alert = card::drain().pop().unwrap();
+        rig.after(card::CLICK_EVENT, &json!({"id":alert.id}).to_string());
+        rig.pump();
+    };
+    click(&mut rig, "1");
+    assert_eq!(rig.storage(plugin)["profile"], "1");
+    assert!(rig.storage(plugin)["channel"].is_null());
+    settings_model::set("plugins.RelationshipNotifier.openDms", true);
+    rig.after(
+        "RELATIONSHIP_ADD",
+        r#"{"id":"1","type":1,"user":{"username":"nobody"}}"#,
+    );
+    click(&mut rig, "1");
+    assert_eq!(rig.storage(plugin)["channel"], "66");
+    assert!(rig.storage(plugin)["request"].is_null());
+    click(&mut rig, "848339671629299742");
+    assert_eq!(rig.storage(plugin)["channel"], "77");
+    assert_eq!(
+        rig.storage(plugin)["request"],
+        json!({"url":"/users/@me/channels","body":{"recipient_id":"848339671629299742"}})
+    );
+    state::reset();
+}
+
+#[test]
 fn relationship_notifier_fetches_removed_users_it_has_no_name_for() {
     use crate::api::{datastore, rest, state};
     use crate::plugin_api::notifications;
