@@ -89,8 +89,12 @@ function openSearch() {
             const available = target.guildId
                 ? channel?.guild_id === target.guildId && PermissionStore.can(PermissionsBits.VIEW_CHANNEL, channel)
                 : channel?.type === 1 || channel?.type === 3;
-            if (available && openChannel?.(target.id, target.guildId)) modal.close();
-            else showToast?.("Channel unavailable", "warning");
+            if (!available || !openChannel?.(target.id, target.guildId)) {
+                showToast?.("Channel unavailable", "warning");
+                return;
+            }
+            picker = undefined;
+            modal.close();
         },
         onClose() {
             if (picker === modal) picker = undefined;

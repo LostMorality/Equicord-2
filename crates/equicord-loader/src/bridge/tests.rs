@@ -20312,7 +20312,32 @@ fn friend_tags_search_combines_tags_and_limits_results_to_friends_and_dms() {
         ),
     )
     .unwrap();
-    rig.builtin(plugin);
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name FriendTags\n"))
+        .unwrap();
+    settings_model::set("plugins.FriendTags.enabled", true);
+    rig.load(
+        plugin,
+        &[
+            "((equicord) => {\n",
+            code,
+            r#"
+            })({...equicord,
+                native: {...equicord.native, openChannel: id => equicord.storage.set("opened", id)},
+                ui: {...equicord.ui, modals: {...equicord.ui.modals, open(opts) {
+                    Promise.resolve().then(() => {
+                        opts.onAction("find", "&team");
+                        opts.onAction("dm:300");
+                    });
+                    return {native:true, update(){}, close() {
+                        equicord.storage.set("closed", (equicord.storage.get("closed") ?? 0) + 1);
+                    }};
+                }}}
+            });"#,
+        ]
+        .concat(),
+    );
     rig.pump();
     rig.ui_action(plugin, "findFriends", "find", Some("&team"));
     let team = rig.render_ui(plugin, "findFriends").unwrap().to_string();
@@ -20342,6 +20367,13 @@ fn friend_tags_search_combines_tags_and_limits_results_to_friends_and_dms() {
     let rest = rig.record_rest();
     rig.ui_action(plugin, "findFriends", "dm:200", None);
     rig.pump();
+    let owner = plugins::all().into_iter().find(|entry| entry.name == plugin).unwrap();
+    for count in 1..=2 {
+        toolbox_click(owner, "Find Friends by Tag");
+        rig.pump();
+        assert_eq!(rig.storage(plugin)["opened"], "400");
+        assert_eq!(rig.storage(plugin)["closed"], count);
+    }
     assert!(rest.lock().unwrap().is_empty());
 }
 
@@ -41346,7 +41378,7 @@ fn server_search_filters_guilds_and_direct_messages_before_navigating() {
                 });
                 return {native:true,update({body}) {
                     equicord.storage.set(body.children[0].value,body.children.slice(1).map(x=>x.action));
-                },close(){opts.onClose();}};
+                },close(){equicord.storage.set("closed",(equicord.storage.get("closed")??0)+1);}};
             }}}
         });
     "#].concat());
@@ -41356,6 +41388,9 @@ fn server_search_filters_guilds_and_direct_messages_before_navigating() {
     assert_eq!(data["GUILD cha"], json!(["open:2"]));
     assert_eq!(data["@alice"], json!(["open:4"]));
     assert_eq!(data["opened"], json!(["4", null]));
+    rig.click("server_list", plugin, "server-search", json!({}));
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["closed"], 2);
     rig.disable(plugin);
     assert!(
         !crate::plugin_api::extensions::visible_for_slot("server_list")

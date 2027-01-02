@@ -73,6 +73,7 @@ async function openResult(query: string, action: string) {
         })).body?.id;
         if (!started || request !== generation || session !== picker) return;
         if (!channel) throw new Error();
+        picker = undefined;
         session?.close();
         openChannel?.(channel);
     } catch {
