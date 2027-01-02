@@ -41542,6 +41542,11 @@ fn server_search_filters_guilds_and_direct_messages_before_navigating() {
 #[test]
 fn server_info_opens_profiles_and_lists_shared_guild_icons() {
     let mut rig = Rig::new();
+    crate::api::state::reset();
+    crate::api::state::ingest(
+        "READY",
+        r#"{"relationships":[{"id":"43","type":0,"user_ignored":true},{"id":"42","type":1}]}"#,
+    );
     let plugin = "ServerInfo";
     let (_, code) = BUILTIN
         .iter()
@@ -41571,6 +41576,7 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
                         opts.onAction("zoom-out");
                         opts.onAction("back");
                     }
+                    opts.onAction("tab:ignored");
                     opts.onAction("tab:mutual");
                     opts.onAction("tab:friends");
                     opts.onAction("tab:mutual");
@@ -41590,8 +41596,9 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
                         equicord.storage.set("back",true);
                         return;
                     }
-                    if(body.children[1].active==="friends") {
-                        equicord.storage.set("friends",body.children.at(-1).children.map(row=>row.action));
+                    const tab = body.children[1].active;
+                    if(tab==="friends" || tab==="ignored") {
+                        equicord.storage.set(tab,body.children.at(-1).children.map(row=>row.action));
                         return;
                     }
                     const row=body.children.at(-1).children[0];
@@ -41636,6 +41643,7 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
         "https://cdn.discordapp.com/guilds/1/users/42/avatars/a_owner.gif?size=2048"
     );
     assert_eq!(data["requests"], json!([[8, {"guild_id":"1","user_ids":["44"]}]]));
+    assert_eq!(data["ignored"], json!(["user:43"]));
     rig.after(
         "GUILD_MEMBERS_CHUNK",
         r#"{"guild_id":"2","members":[{"user":{"id":"44"}}]}"#,
@@ -41646,6 +41654,7 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
         r#"{"guild_id":"1","members":[{"user":{"id":"44","username":"Bob"}}]}"#,
     );
     assert_eq!(rig.storage(plugin)["friends"], json!(["user:42", "user:44"]));
+    crate::api::state::reset();
 }
 
 #[test]

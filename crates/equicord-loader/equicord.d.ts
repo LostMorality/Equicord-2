@@ -1796,6 +1796,7 @@ declare const equicord: {
         relationship(userId: string): Record<string, any> | undefined;
         friends(): Record<string, any>[];
         blocked(): Record<string, any>[];
+        ignored(): Record<string, any>[];
         pendingRequests(): Record<string, any>[];
         voiceState(userId: string): Record<string, any> | undefined;
         voiceChannelUsers(channelId: string): Record<string, any>[];

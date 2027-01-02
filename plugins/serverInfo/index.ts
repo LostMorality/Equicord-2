@@ -34,25 +34,6 @@ const settings = definePluginSettings({
     },
 });
 
-const ignoredUserIds = new Set<string>();
-
-function syncRelationship(rel: Record<string, any>) {
-    const id = rel?.id ? String(rel.id) : "";
-    if (!id) return;
-    if (rel.user_ignored) ignoredUserIds.add(id);
-    else ignoredUserIds.delete(id);
-}
-
-function getIgnoredRelationships(): Record<string, any>[] {
-    const result: Record<string, any>[] = [];
-    for (const id of ignoredUserIds) {
-        const rel = RelationshipStore.getRelationship(id);
-        if (rel) result.push(rel);
-        else result.push({ id });
-    }
-    return result;
-}
-
 function safeFormatDateTime(d: Date): string {
     try {
         return d.toLocaleString();
@@ -127,7 +108,7 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
     const relationships = {
         friends: RelationshipStore.getFriends(),
         blocked: RelationshipStore.getBlocked(),
-        ignored: getIgnoredRelationships(),
+        ignored: RelationshipStore.getIgnored(),
     };
     const requested = new Set<string>();
     const missing: string[] = [];
@@ -485,27 +466,5 @@ definePlugin({
     contextMenus: {
         "guild-context": patchGuildContextMenu,
         "guild-header-popout": patchGuildContextMenu,
-    },
-
-    stop() {
-        ignoredUserIds.clear();
-    },
-
-    gateway: {
-        READY(data: { relationships?: Record<string, any>[]; }) {
-            ignoredUserIds.clear();
-            if (Array.isArray(data?.relationships)) {
-                for (const rel of data.relationships) syncRelationship(rel);
-            }
-        },
-        RELATIONSHIP_ADD(rel: Record<string, any>) {
-            syncRelationship(rel);
-        },
-        RELATIONSHIP_UPDATE(rel: Record<string, any>) {
-            syncRelationship(rel);
-        },
-        RELATIONSHIP_REMOVE(rel: { id?: string; }) {
-            if (rel?.id) ignoredUserIds.delete(String(rel.id));
-        },
     },
 });
