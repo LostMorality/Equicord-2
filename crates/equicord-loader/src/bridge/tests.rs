@@ -19849,10 +19849,14 @@ fn copy_emoji_markdown_resolves_only_unambiguous_custom_selections() {
             assert_eq!(rig.storage(plugin)["copied"], markdown);
         }
     }
+    crate::api::state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"21","channel_id":"10","message_snapshots":[{"message":{"content":"<a:Cat~2:11> <:Same:33>"}}]}"#,
+    );
     let id = "vc-copy-emoji-markdown";
     for (emoji, expected) in [("11", Some("<a:Cat:11>")), ("33", Some("<:Same:33>")), ("99", None)] {
         let context = json!({
-            "navId":"image-context","channelId":"10","messageId":"20","emojiId":emoji,
+            "navId":"image-context","channelId":"10","messageId":"21","emojiId":emoji,
             "rows":[{"owner":plugin,"target":"image-context","id":id}],"answers":{}
         });
         let Some(Verdict::Replace(data)) =
@@ -19869,7 +19873,7 @@ fn copy_emoji_markdown_resolves_only_unambiguous_custom_selections() {
                 "context_menu",
                 plugin,
                 id,
-                json!({"target":"image-context","channelId":"10","messageId":"20","emojiId":emoji}),
+                json!({"target":"image-context","channelId":"10","messageId":"21","emojiId":emoji}),
             );
             assert_eq!(rig.storage(plugin)["copied"], markdown);
         }
@@ -19989,7 +19993,14 @@ fn message_searches_open_only_the_clicked_image_or_selection() {
         "navId":"attachment-link-context", "navIds":["image-context","attachment-link-context"],
         "channelId":"1", "children":[[{"id":"copy-native-link","native":0}]],
     });
-    for (id, available) in [("missing", false), ("2", true)] {
+    crate::api::state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"m4","channel_id":"1","message_snapshots":[{"message":{"attachments":[
+            {"id":"4","filename":"forward.png","content_type":"image/png","url":"https://example.invalid/forward.png"},
+            {"id":"5","filename":"clip.png","content_type":"video/mp4","url":"https://example.invalid/clip.png"}
+        ]}}]}"#,
+    );
+    for (id, available) in [("missing", false), ("5", false), ("4", true), ("2", true)] {
         image["attachmentId"] = json!(id);
         let Some(Verdict::Replace(data)) = rig.before("equicord:context-menu-patch", &image.to_string()) else {
             panic!("missing image patch");
