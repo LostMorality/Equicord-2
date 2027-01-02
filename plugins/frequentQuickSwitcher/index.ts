@@ -26,9 +26,8 @@ function formatChannelLabel(channel: Record<string, any>): { title: string; subt
     const recipients: any[] = Array.isArray(channel.recipients) && channel.recipients.length
         ? channel.recipients : Array.isArray(channel.recipient_ids) ? channel.recipient_ids : [];
     const users = recipients.map(recipient => {
-        if (recipient?.global_name || recipient?.username) return recipient;
         const id = typeof recipient === "string" ? recipient : recipient?.id;
-        return id && UserStore.getUser(id);
+        return (id && UserStore.getUser(id)) || recipient;
     });
     const names = users.map(user => user?.global_name || user?.username).filter(Boolean);
     return {
@@ -195,6 +194,8 @@ definePlugin({
         CHANNEL_CREATE: refreshPicker,
         CHANNEL_UPDATE: refreshPicker,
         CHANNEL_DELETE: refreshPicker,
+        CHANNEL_RECIPIENT_ADD: refreshPicker,
+        CHANNEL_RECIPIENT_REMOVE: refreshPicker,
         THREAD_CREATE: refreshPicker,
         THREAD_UPDATE: refreshPicker,
         THREAD_DELETE: refreshPicker,

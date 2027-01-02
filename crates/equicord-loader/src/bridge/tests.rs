@@ -13849,11 +13849,13 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
             },
             ui: {...equicord.ui, modals:{...equicord.ui.modals, open(opts) {
                 equicord.gateway.on("test:sync", data => equicord.storage.set("synced", data));
+                equicord.gateway.on("test:clear", () => opts.onAction("query", ""));
                 equicord.storage.set("initial", opts.body.children[1].children[0].action ?? "empty");
                 Promise.resolve().then(() => opts.onAction("query", "Test"));
                 return {native:true,close() { opts.onClose(); equicord.storage.set("closed", true); },update({body}) {
                     const rows = body.children[1].children.map(row => row.action);
                     equicord.storage.set(body.children[0].value,rows);
+                    equicord.storage.set("group", body.children[1].children.find(row => row.action === "open:missing")?.label ?? "");
                     if (rows.includes("open:zero")) opts.onAction("query", "test");
                 }};
             }}}
@@ -13911,6 +13913,33 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
         rig.after(event, data);
         rig.pump();
         assert_eq!(rig.storage(plugin)["test"], rows, "{event}");
+    }
+    rig.after("test:clear", "{}");
+    for (event, data, label) in [
+        (
+            "CHANNEL_CREATE",
+            r#"{"id":"missing","type":3,"recipients":[{"id":"1","username":"old"}]}"#,
+            "Nobody",
+        ),
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            r#"{"channel_id":"missing","user":{"id":"848339671629299742","username":"thororen"}}"#,
+            "Nobody, thororen",
+        ),
+        (
+            "CHANNEL_RECIPIENT_REMOVE",
+            r#"{"channel_id":"missing","user":{"id":"1"}}"#,
+            "thororen",
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+        assert_eq!(
+            rig.storage(plugin)["group"],
+            format!("{label} \u{b7} Group DM (90)"),
+            "{event}"
+        );
     }
     rig.after("READY", "{}");
     rig.pump();
