@@ -26,6 +26,17 @@ const nicknames = new Map<string, string>();
 const channelNames = new Map<string, string>();
 const channelTypes = new Map<string, number>();
 
+function resetSession(): void {
+    selfId = null;
+    sessionId = null;
+    userChannels.clear();
+    selfVoice = null;
+    userIdentities.clear();
+    nicknames.clear();
+    channelNames.clear();
+    channelTypes.clear();
+}
+
 function cleanName(str: string): string {
     const replacer = settings.store.latinOnly
         ? /[^\p{Script=Latin}\p{Number}\p{Punctuation}\s]/gu
@@ -181,7 +192,7 @@ const settings = definePluginSettings({
 function recordUser(id: string, username?: string, globalName?: string | null): void {
     const prev = userIdentities.get(id);
     const uname = username || prev?.username || id;
-    const dname = globalName || prev?.displayName || uname;
+    const dname = (globalName === undefined ? prev?.displayName : globalName) || uname;
     userIdentities.set(id, { username: uname, displayName: dname });
 }
 
@@ -313,14 +324,7 @@ definePlugin({
     stop() {
         voices = undefined;
         language = "";
-        selfId = null;
-        sessionId = null;
-        userChannels.clear();
-        selfVoice = null;
-        userIdentities.clear();
-        nicknames.clear();
-        channelNames.clear();
-        channelTypes.clear();
+        resetSession();
     },
 
     gateway: {
@@ -333,6 +337,8 @@ definePlugin({
             equicord.refreshSettingsTab();
         },
         READY(data: Record<string, any>) {
+            resetSession();
+            selfVoice = selfVoiceState?.() ?? null;
             if (typeof data?.session_id === "string") {
                 sessionId = data.session_id;
             }
@@ -341,7 +347,6 @@ definePlugin({
                 selfId = uid;
                 recordUser(uid, data.user.username || "You", data.user.global_name);
             }
-            nicknames.clear();
             recordGuilds(data);
             hydrateVoiceStates();
         },

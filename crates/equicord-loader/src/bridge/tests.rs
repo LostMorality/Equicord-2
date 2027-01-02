@@ -11142,6 +11142,8 @@ fn vc_narrator_speaks_the_viewed_servers_nickname_and_only_local_toggles() {
     extensions::record_active_channel(600000000000000001);
     let member = json!({"user":{"id":"1","username":"nobody","global_name":"Nobody"},"nick":null});
     assert_eq!(join(&mut rig, member), "Nobody");
+    let cleared = json!({"user":{"id":"1","username":"nobody","global_name":null}});
+    assert_eq!(join(&mut rig, cleared), "nobody");
 
     spoken();
     rig.after("VOICE_STATE_UPDATE", &own(true, false));
@@ -11155,6 +11157,11 @@ fn vc_narrator_speaks_the_viewed_servers_nickname_and_only_local_toggles() {
     rig.after("equicord:self-voice-state", r#"{"mute":true,"deaf":true}"#);
     rig.after("equicord:self-voice-state", r#"{"mute":false,"deaf":true}"#);
     assert_eq!(spoken(), ["deafened", "unmuted"]);
+
+    state::ingest("READY", &ready);
+    rig.after("READY", &ready);
+    rig.after("VOICE_STATE_UPDATE", r#"{"user_id":"1","channel_id":null}"#);
+    assert!(spoken().is_empty());
     rig.after(
         "VOICE_STATE_UPDATE",
         r#"{"user_id":"848339671629299742","channel_id":null}"#,
