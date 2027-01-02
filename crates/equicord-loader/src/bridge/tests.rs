@@ -16504,7 +16504,10 @@ fn image_link_applies_once_to_cached_media_links() {
     rig.builtin("ImageLink");
     let nested = json!({
         "id":"3", "channel_id":"11", "content":"Reply",
-        "referenced_message":{"content":"https://example.org/reply","embeds":[{"type":"image"}]},
+        "referenced_message":{
+            "content":"https://example.org/reply","embeds":[{"type":"image"}],
+            "message_snapshots":[{"message":{"content":"https://example.org/clip","embeds":[{"type":"video"}]}}]
+        },
         "message_snapshots":[{"message":{"content":"https://example.org/forward","embeds":[{"type":"gifv"}]}}]
     });
     state::ingest("MESSAGE_CREATE", &nested.to_string());
@@ -16516,6 +16519,10 @@ fn image_link_applies_once_to_cached_media_links() {
     assert_eq!(
         live["referenced_message"]["content"],
         "https://example.org/reply\u{200b}"
+    );
+    assert_eq!(
+        live["referenced_message"]["message_snapshots"][0]["message"]["content"],
+        "https://example.org/clip\u{200b}"
     );
     assert_eq!(
         live["message_snapshots"][0]["message"]["content"],
