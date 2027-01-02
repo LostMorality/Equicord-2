@@ -12269,6 +12269,29 @@ fn who_reacted_renders_profiles_and_caches_history() {
             .to_string(),
     );
     assert_eq!(rig.storage(plugin)["profile"], "77");
+    settings_model::set("plugins.NoBlockedMessages.enabled", true);
+    for (event, data, visible) in [
+        ("RELATIONSHIP_ADD", r#"{"id":"77","type":1}"#, true),
+        (
+            "RELATIONSHIP_UPDATE",
+            r#"{"id":"77","type":1,"user_ignored":true}"#,
+            false,
+        ),
+        ("RELATIONSHIP_REMOVE", r#"{"id":"77"}"#, true),
+        ("RELATIONSHIP_ADD", r#"{"id":"77","type":2}"#, false),
+    ] {
+        crate::api::state::ingest(event, data);
+        rig.after(event, data);
+        let entries = extensions::visible_for_slot(accessories::ACCESSORY);
+        accessories::resolve(71, 72, entries, || None);
+        rig.pump();
+        assert_eq!(
+            accessories::reaction_stack(71, 72, "345", false).is_some(),
+            visible,
+            "{event}"
+        );
+    }
+    settings_model::set("plugins.NoBlockedMessages.enabled", false);
     assert_eq!(rig.storage(plugin)["calls"], 1);
     rig.disable(plugin);
     crate::api::state::reset();
@@ -19597,8 +19620,9 @@ fn who_reacted_stacks_avatars_and_opens_the_selected_reaction_type() {
     assert_eq!(stack["children"][0]["children"][0]["type"], "avatar");
     settings_model::set("plugins.NoBlockedMessages.enabled", true);
     for limit in [5, 6] {
-        settings_model::put("plugins.WhoReacted.reactorLimit", json!(limit));
-        accessories::invalidate_slot(accessories::ACCESSORY, 11, 22);
+        let key = "plugins.WhoReacted.reactorLimit";
+        settings_model::put(key, json!(limit));
+        rig.engine.handle(Task::Setting(key.to_owned()));
         let entries = extensions::visible_for_slot(accessories::ACCESSORY);
         accessories::resolve(11, 22, entries, || None);
         rig.pump();

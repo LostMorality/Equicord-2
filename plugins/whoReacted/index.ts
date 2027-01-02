@@ -1,4 +1,4 @@
-import { addMessageAccessory, removeMessageAccessory } from "@api/MessageAccessories";
+import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory } from "@api/MessageAccessories";
 import { isPluginEnabled } from "@api/PluginManager";
 import { openUserProfile } from "@utils/native";
 import { RestAPI } from "@api/RestAPI";
@@ -11,22 +11,26 @@ import definePlugin, { OptionType } from "@utils/types";
 
 const settings = definePluginSettings({
     clickableAvatars: {
+        onChange: () => refreshMessageAccessories(),
         description: "Open profiles when clicking reactor avatars",
         type: OptionType.BOOLEAN,
         default: true,
     },
     reactionLimit: {
+        onChange: () => refreshMessageAccessories(),
         description: "Only show for messages with at most this many reactions",
         type: OptionType.SLIDER,
         markers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
         default: 8,
     },
     reactorLimit: {
+        onChange: () => refreshMessageAccessories(),
         description: "Only show for reactions with at most this many users who reacted (0 to always show)",
         type: OptionType.NUMBER,
         default: 0,
     },
     disableReadOnlyChannels: {
+        onChange: () => refreshMessageAccessories(),
         description: "Disable showing for messages sent in channels that you cannot send messages, such as announcement channels",
         type: OptionType.BOOLEAN,
         default: false,
@@ -125,6 +129,10 @@ function reactors(channelId: string, messageId: string, item: Item) {
     return result;
 }
 
+function refreshRelationships() {
+    if (isPluginEnabled("NoBlockedMessages")) refreshMessageAccessories();
+}
+
 function visibleReactors(users: Reactor[]) {
     if (!isPluginEnabled("NoBlockedMessages")) return users;
     return users.filter(user => {
@@ -194,6 +202,9 @@ definePlugin({
     isVencord: true,
     settings,
     gateway: {
+        RELATIONSHIP_ADD: refreshRelationships,
+        RELATIONSHIP_UPDATE: refreshRelationships,
+        RELATIONSHIP_REMOVE: refreshRelationships,
         MESSAGE_REACTION_ADD(event: ReactionEvent) { invalidate(event, true); },
         MESSAGE_REACTION_REMOVE: (event: ReactionEvent) => invalidate(event),
         MESSAGE_REACTION_REMOVE_ALL: (event: ReactionEvent) => invalidate(event),
