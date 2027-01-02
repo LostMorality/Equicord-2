@@ -3,7 +3,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, UserStore, VoiceStateStore } from "@api/Stores";
 import { addUserAreaButton, updateUserAreaButton } from "@api/UserArea";
 import { Devs, EquicordDevs, PermissionsBits } from "@utils/constants";
-import { memberRoleEvents, memberRoles, updateMember } from "@utils/memberRoles";
+import { memberRoleEvents, memberRoles, updateMember, updateMembers } from "@utils/memberRoles";
 import definePlugin, { OptionType } from "@utils/types";
 
 const settings = definePluginSettings({
@@ -94,7 +94,7 @@ function clearButton() {
 }
 
 let readySelf: string | undefined;
-let session: { channel: string; start: number; exact: boolean } | null | undefined;
+let session: { channel: string; guild?: string; start: number; exact: boolean } | null | undefined;
 
 function connectedAt(value?: number) {
     if (!value || value < 0) return;
@@ -102,10 +102,10 @@ function connectedAt(value?: number) {
     if (time <= Date.now()) return time;
 }
 
-function updateSession(channel?: string, connected?: number) {
+function updateSession(channel?: string, connected?: number, guild?: string) {
     const time = connectedAt(connected);
     if (!channel) session = null;
-    else if (time || session?.channel !== channel) session = { channel, start: time ?? Date.now(), exact: !!time };
+    else if (time || session?.channel !== channel) session = { channel, guild, start: time ?? Date.now(), exact: !!time };
     refreshSelf();
 }
 
@@ -122,6 +122,21 @@ function refreshSelf() {
     const meta = { node: { type: "text" as const, text: label, size: 12 }, label, showLabel: true, tooltip: "In voice " + label };
     if (removeButton) updateUserAreaButton(buttonId, meta);
     else removeButton = addUserAreaButton(buttonId, meta);
+}
+
+function passiveUpdate(data: Record<string, any>, event: string) {
+    if (!data.guild_id) return;
+    const snapshot = event === "PASSIVE_UPDATE_V1";
+    const voices = snapshot ? data.voice_states : data.updated_voice_states;
+    const rolesChanged = updateMembers(data.guild_id, snapshot ? data.members : data.updated_members, voices);
+    const voiceChanged = snapshot || voices?.length || data.removed_voice_states?.length;
+    if (settings.store.allCallTimers && (rolesChanged || voiceChanged)) refreshMemberListDecorators();
+    if (!voiceChanged || (session && !session.guild)) return;
+    const id = readySelf ?? UserStore.getCurrentUser()?.id;
+    if (!id) return;
+    if (session !== undefined && session?.guild !== data.guild_id && VoiceStateStore.getVoiceStateForUser(id)?.guild_id !== data.guild_id) return;
+    session = undefined;
+    refreshSelf();
 }
 
 function refreshTimers() {
@@ -186,6 +201,8 @@ definePlugin({
     },
     gateway: {
         ...memberRoleEvents(refreshMemberListDecorators),
+        PASSIVE_UPDATE_V1: passiveUpdate,
+        PASSIVE_UPDATE_V2: passiveUpdate,
         READY({ user }) {
             memberRoles.clear();
             readySelf = user?.id;
@@ -208,7 +225,7 @@ definePlugin({
             if (guild_id && member) updateMember(guild_id, { user_id, ...member });
             if (user_id === (readySelf ?? UserStore.getCurrentUser()?.id)) {
                 const state = VoiceStateStore.getVoiceStateForUser(user_id);
-                updateSession(channel_id, connected_at ?? (state?.channel_id === channel_id ? state?.connected_at : undefined));
+                updateSession(channel_id, connected_at ?? (state?.channel_id === channel_id ? state?.connected_at : undefined), guild_id);
             }
             rendered.delete(user_id);
             refreshMemberListDecorators(user_id);

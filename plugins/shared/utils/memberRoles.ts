@@ -27,7 +27,7 @@ export function updateMessageMembers(
     for (const user of mentions) record(user?.id, user?.member?.roles);
 }
 
-function updateMembers(guildId: string, members: unknown, nested?: unknown) {
+export function updateMembers(guildId: string, members: unknown, nested?: unknown) {
     let changed = false;
     if (Array.isArray(nested)) {
         for (const entry of nested) {

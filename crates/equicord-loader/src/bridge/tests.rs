@@ -34816,6 +34816,37 @@ fn call_timer_uses_the_voice_guild_color_and_exact_join_time() {
 }
 
 #[test]
+fn call_timer_follows_passive_moves_and_disconnects_in_the_current_guild() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest("READY", r#"{"user":{"id":"1","username":"nobody"}}"#);
+    rig.builtin("CallTimer");
+    let mut update = |event, data: &str| {
+        state::ingest(event, data);
+        rig.after(event, data);
+        crate::plugin_api::extensions::visible_for_slot("user_area")
+            .into_iter()
+            .find(|entry| entry.owner == "CallTimer")
+            .map(|entry| entry.meta["label"].clone())
+    };
+    let joined = r#"{"guild_id":"10","user_id":"1","channel_id":"20"}"#;
+    assert!(update("VOICE_STATE_UPDATE", joined).is_some());
+    let other = r#"{"guild_id":"11","removed_voice_states":["1"]}"#;
+    assert!(update("PASSIVE_UPDATE_V2", other).is_some());
+    let left = r#"{"guild_id":"10","removed_voice_states":["1"]}"#;
+    assert!(update("PASSIVE_UPDATE_V2", left).is_none());
+    let snapshot = r#"{"guild_id":"10","voice_states":[{"user_id":"1","channel_id":"21"}]}"#;
+    assert!(update("PASSIVE_UPDATE_V1", snapshot).is_some());
+    let empty = r#"{"guild_id":"10","voice_states":[]}"#;
+    assert!(update("PASSIVE_UPDATE_V1", empty).is_none());
+    let dm = r#"{"user_id":"1","channel_id":"30"}"#;
+    assert!(update("VOICE_STATE_UPDATE", dm).is_some());
+    assert!(update("PASSIVE_UPDATE_V1", empty).is_some());
+    state::reset();
+}
+
+#[test]
 fn call_timer_formats_short_calls_and_days() {
     let mut rig = Rig::new();
     let key = "plugins.CallTimer.format";
