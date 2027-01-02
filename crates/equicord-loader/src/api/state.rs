@@ -572,8 +572,9 @@ fn merge_channel_update(state: &ClientState, data: &mut Value) {
         && let Ok(cached) = serde_json::from_str::<Map<String, Value>>(raw)
         && let Some(fields) = data.as_object_mut()
     {
+        let replaces_recipients = fields.contains_key("recipient_ids");
         for (key, value) in cached {
-            if key == "recipients" && fields.contains_key("recipient_ids") {
+            if key == "recipients" && replaces_recipients {
                 continue;
             }
             if key == "thread_metadata"
@@ -3464,6 +3465,24 @@ mod tests {
         assert!(!is_blocked("1"));
         let relationship: Value = serde_json::from_str(&query_json("relationship", "1", "")).unwrap();
         assert_eq!(relationship, json!({"id":"1","type":1}));
+        reset();
+    }
+
+    #[test]
+    fn group_renames_keep_recipients_until_the_ids_are_replaced() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest(
+            "CHANNEL_CREATE",
+            r#"{"id":"44","type":3,"recipients":[{"id":"1","username":"nobody"}]}"#,
+        );
+        ingest("CHANNEL_UPDATE", r#"{"id":"44","name":"Group"}"#);
+        let channel: Value = serde_json::from_str(&query_json("channel", "44", "")).unwrap();
+        assert_eq!(channel["recipients"][0]["username"], "nobody");
+        ingest("CHANNEL_UPDATE", r#"{"id":"44","recipient_ids":["2"]}"#);
+        let channel: Value = serde_json::from_str(&query_json("channel", "44", "")).unwrap();
+        assert_eq!(channel["recipient_ids"], json!(["2"]));
+        assert!(channel.get("recipients").is_none());
         reset();
     }
 
