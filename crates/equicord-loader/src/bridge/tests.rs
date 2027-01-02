@@ -17755,6 +17755,40 @@ fn no_pending_count_preserves_request_rows() {
 }
 
 #[test]
+fn show_roles_in_chat_refreshes_cached_bot_badges_when_settings_change() {
+    use crate::api::state;
+    use crate::plugin_api::{extensions, message_accessories};
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("ShowRolesInChat");
+    state::ingest(
+        "GUILD_CREATE",
+        r#"{"id":"222","roles":[{"id":"10","name":"Reader","color":255}]}"#,
+    );
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"42","channel_id":"23","guild_id":"222","author":{"id":"1","bot":true},"member":{"roles":["10"]}}"#,
+    );
+    let slot = "message_decoration";
+    let render = || message_accessories::resolve_nodes(slot, 23, 42, extensions::visible_for_slot(slot));
+    render();
+    rig.pump();
+    assert!(render().is_empty());
+    for (key, enabled, color) in [("showBots", true, "#0000ff"), ("useRoleColor", false, "default")] {
+        let key = format!("plugins.ShowRolesInChat.{key}");
+        settings_model::set(&key, enabled);
+        rig.engine.handle(Task::Setting(key));
+        render();
+        rig.pump();
+        let nodes = render();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].meta["node"]["children"][0]["color"], color);
+    }
+    state::reset();
+}
+
+#[test]
 fn show_roles_in_chat_uses_current_membership_for_badges_and_menus() {
     use crate::api::state;
     use crate::plugin_api::{extensions, message_accessories};

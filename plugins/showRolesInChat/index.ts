@@ -16,11 +16,13 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         description: "Whether to show the highest role on bots.",
         default: false,
+        onChange: () => refreshMessageDecorations(),
     },
     useRoleColor: {
         type: OptionType.BOOLEAN,
         description: "Use the role's color for the icon.",
         default: true,
+        onChange: () => refreshMessageDecorations(),
     },
     excludedRoles: {
         type: OptionType.CUSTOM,
