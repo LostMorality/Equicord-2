@@ -19,6 +19,7 @@ interface CachedLinkedMsg {
     content: string;
     componentText?: string[];
     componentFiles?: string[];
+    stickers: Equicord.UiNode[];
     mentions: Record<string, any>[];
     timestamp?: string;
     images: Map<string, { width: number; height: number }>;
@@ -83,6 +84,22 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
             if (image.content_type?.startsWith?.("image/")) media.push(image);
         }
     }
+    const stickers: Equicord.UiNode[] = [];
+    if (!components && Array.isArray(msg.sticker_items)) {
+        for (const sticker of msg.sticker_items.slice(0, 3)) {
+            if (!/^\d{1,20}$/.test(sticker?.id)) continue;
+            const name = typeof sticker.name === "string" && sticker.name || "Sticker";
+            const format = sticker.format_type;
+            if (format !== 1 && format !== 2 && format !== 4) {
+                stickers.push({ type: "text", text: name });
+                continue;
+            }
+            stickers.push({
+                type: "image", size: 160, radius: 0, tooltip: name, animated: format !== 1,
+                src: `https://media.discordapp.net/stickers/${sticker.id}.${format === 4 ? "gif" : "png"}?size=160`,
+            });
+        }
+    }
     const embedText: CachedLinkedMsg["embedText"] = [];
     for (const embed of embeds) {
         if (!embed || embed.spoiler) continue;
@@ -115,6 +132,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
             : undefined,
         content: previewText(msg.content),
         componentText,
+        stickers,
         componentFiles: components?.files.map(file => file.filename),
         embedText,
         mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
@@ -238,7 +256,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         const imageOnly = !entry.requiresRich && entry.images.size && entry.attachmentsCount <= entry.images.size;
         const components = compact ? undefined : entry.componentText;
         const hasBody = components ? components.length || entry.componentFiles?.length || entry.images.size
-            : imageOnly || (!compact && entry.embedText.length);
+            : imageOnly || (!compact && (entry.embedText.length || entry.stickers.length));
         const text = entry.content || (hasBody ? "" : noContent(entry.attachmentsCount, entry.embedsCount));
         const size = compact ? 13 : 14;
         const guildId = entry.guildId === "@me" ? undefined : entry.guildId;
@@ -249,6 +267,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         if (!compact) {
             for (const content of components ?? []) children.push(messageMarkdown(content, guildId, entry.mentions, size));
             for (const text of entry.componentFiles ?? []) children.push({ type: "text", text, size });
+            children.push(...entry.stickers);
             for (const { title, description } of entry.embedText) {
                 const body: Equicord.UiNode[] = [];
                 if (title) body.push({ type: "text", text: title, weight: 600, size });

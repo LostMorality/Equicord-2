@@ -15462,6 +15462,40 @@ fn linked_previews_only_show_visible_component_text_and_media_in_rich_mode() {
 }
 
 #[test]
+fn linked_previews_show_stickers_only_in_rich_mode() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    let plugin = "MessageLinkEmbeds";
+    let key = "plugins.MessageLinkEmbeds.automodEmbeds";
+    state::reset();
+    state::ingest("CHANNEL_CREATE", r#"{"id":"100000000000000010","type":1}"#);
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"100000000000000010","id":"100000000000000101","author":{"id":"1","username":"nobody"},
+            "sticker_items":[{"id":"10","name":"Hi","format_type":1},{"id":"11","name":"Wave","format_type":4},
+                {"id":"12","name":"Spin","format_type":3}]}"#,
+    );
+    rig.builtin(plugin);
+    let source = json!({"author":{"id":"848339671629299742"},"content":"https://discord.com/channels/@me/100000000000000010/100000000000000101"});
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000100, source.clone());
+    assert_valid_ui_node(&view, plugin);
+    let body = &view["children"][0]["children"];
+    assert_eq!(body[1]["src"], "https://media.discordapp.net/stickers/10.png?size=160");
+    assert_eq!(body[1]["tooltip"], "Hi");
+    assert_eq!(body[2]["src"], "https://media.discordapp.net/stickers/11.gif?size=160");
+    assert_eq!(body[2]["animated"], true);
+    assert_eq!(body[3]["text"], "Spin");
+    settings_model::put(key, json!("prefer"));
+    rig.engine.handle(Task::Setting(key.to_owned()));
+    let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);
+    settings_model::remove(key);
+    assert!(!view.to_string().contains("/stickers/"));
+    assert!(!view.to_string().contains("Spin"));
+    state::reset();
+}
+
+#[test]
 fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
     use crate::api::state;
     let mut rig = Rig::new();
