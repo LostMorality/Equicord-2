@@ -18295,6 +18295,15 @@ fn gateway_enrichment_batch3_tidal_magnet_highlighter_image_link_and_better_invi
         json!({ "content": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Ubuntu+ISO&tr=udp://t1" }),
     );
     assert_eq!(magnet["children"][0]["label"], "Ubuntu ISO");
+    let link = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=";
+    let visible = rig.message_accessory(
+        "RichMagnetLinks",
+        88,
+        100,
+        json!({"content":format!("`{link}code` ||{link}hidden|| [{link}label](https://example.org) https://example.org/{link}url {link}visible\n```\n{link}block")}),
+    );
+    assert_eq!(visible["children"].as_array().unwrap().len(), 1);
+    assert_eq!(visible["children"][0]["label"], "visible");
     let encoded = rig.message_accessory(
         "RichMagnetLinks",
         88,
