@@ -1,7 +1,8 @@
 import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings } from "@api/Settings";
-import { MessageStore, SelectedChannelStore } from "@api/Stores";
+import { MessageStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
+import { imageTarget } from "@utils/imageActions";
 import { componentPreview } from "@utils/inlineMarkdown";
 import { openModal } from "@utils/modal";
 import { showToast, spawnMpv } from "@utils/native";
@@ -69,18 +70,11 @@ function launchInMpv(url: string): void {
 }
 
 function contextMenuPatch(groupId: string): NavContextMenuPatchCallback {
-    return (children, { navId, channelId, messageId, attachmentId, emojiId }) => {
-        if (!channelId && attachmentId) channelId = SelectedChannelStore.getChannelId() ?? undefined;
-        if (!channelId || emojiId) return;
-        if (!messageId && attachmentId) {
-            messageId = MessageStore.getMessages(channelId).find(msg =>
-                (msg.message_snapshots?.[0]?.message ?? msg).attachments?.some((file: { id: string; }) => file.id === attachmentId)
-            )?.id;
-        }
-        if (!messageId) return;
-        const message = MessageStore.getMessage(channelId, messageId);
+    return (children, context) => {
+        const { channelId, messageId, message, attachmentId } = imageTarget(context);
+        if (!channelId || !messageId || !message) return;
         if (!attachmentId) {
-            if (navId !== "image-context" || message?.attachments?.length || message?.embeds?.length !== 1) return;
+            if (context.navId !== "image-context" || message.attachments?.length || message.embeds?.length !== 1) return;
             const content = message.content?.trim();
             if (content && content !== message.embeds[0].url) return;
         }

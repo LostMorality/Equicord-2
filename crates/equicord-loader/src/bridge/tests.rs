@@ -1275,6 +1275,40 @@ fn remix_accepts_supported_image_types_without_a_filename_extension() {
 }
 
 #[test]
+fn image_menus_find_forwarded_attachments_and_skip_emoji_targets() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("RemixRevived");
+    rig.builtin("ImageZoom");
+    let image = json!({"id":"33","filename":"photo.webp","url":"https://example.invalid/photo.webp"});
+    let snapshot = json!({"attachments":[image]});
+    state::ingest(
+        "MESSAGE_CREATE",
+        &json!({"id":"22","channel_id":"11","message_snapshots":[{"message":snapshot}]}).to_string(),
+    );
+    for (message, attachment, emoji, expected) in [
+        (Some("22"), Some("33"), None, true),
+        (None, Some("33"), None, true),
+        (Some("22"), Some("44"), None, false),
+        (Some("22"), None, Some("55"), false),
+    ] {
+        let menu = json!({
+            "navId":"image-context","navIds":["image-context"],"channelId":"11","messageId":message,
+            "attachmentId":attachment,"emojiId":emoji,"children":[]
+        });
+        let Some(Verdict::Replace(rows)) = rig.before("equicord:context-menu-patch", &menu.to_string()) else {
+            panic!("missing menu");
+        };
+        for action in ["vc-remix", "vc-zoom"] {
+            assert_eq!(rows.contains(action), expected, "{action} {menu}");
+        }
+    }
+    state::reset();
+}
+
+#[test]
 fn remix_finds_the_selected_attachment_without_a_message_id() {
     use crate::api::state;
 

@@ -8,12 +8,14 @@ interface Attachment {
     proxy_url?: string;
 }
 
-export function imageTarget({ channelId, messageId, attachmentId }: Equicord.ContextMenuContext) {
+export function imageTarget({ channelId, messageId, attachmentId, emojiId }: Equicord.ContextMenuContext) {
     if (!channelId && attachmentId) channelId = SelectedChannelStore.getChannelId() ?? undefined;
-    if (!channelId) return { channelId, attachmentId, message: undefined };
-    const message = messageId ? MessageStore.getMessage(channelId, messageId)
-        : attachmentId ? MessageStore.getMessages(channelId).find(msg => msg.attachments?.some((file: Attachment) => file.id === attachmentId)) : undefined;
-    return { channelId, message, attachmentId };
+    if (!channelId || emojiId) return { channelId, messageId, attachmentId, message: undefined };
+    const target = messageId ? MessageStore.getMessage(channelId, messageId)
+        : attachmentId ? MessageStore.getMessages(channelId).find(msg =>
+            (msg.message_snapshots?.[0]?.message ?? msg).attachments?.some((file: Attachment) => file.id === attachmentId)
+        ) : undefined;
+    return { channelId, messageId: target?.id, message: target?.message_snapshots?.[0]?.message ?? target, attachmentId };
 }
 
 /** Phoenix can omit the clicked attachment ID when opening a message menu. */
