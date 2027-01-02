@@ -12713,6 +12713,52 @@ fn frequent_quick_switcher_ranks_synced_visits_and_keeps_the_active_filter() {
 }
 
 #[test]
+fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
+    let mut rig = Rig::new();
+    crate::api::state::reset();
+    rig.builtin("InRole");
+    rig.after(
+        "READY",
+        r#"{"guilds":[{"id":"10","roles":[{"id":"40","name":"Mods"}]}]}"#,
+    );
+    rig.after(
+        "READY_SUPPLEMENTAL",
+        r#"{"guilds":[{"id":"20"},{"id":"10","voice_states":[{"user_id":"2","member":{"nick":"Voice","roles":["40"]}}]}],"merged_members":[[{"user_id":"1","roles":["40"]}],[{"user_id":"3","nick":"Merged","roles":["40"]}]]}"#,
+    );
+    rig.after(
+        "VOICE_STATE_UPDATE",
+        r#"{"guild_id":"10","user_id":"4","member":{"nick":"Joined","roles":["40"]}}"#,
+    );
+    rig.after(
+        "PASSIVE_UPDATE_V1",
+        r#"{"guild_id":"10","members":[{"user_id":"5","nick":"Passive","roles":["40"]},{"user_id":"7","roles":["40"]}]}"#,
+    );
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"10","updated_members":[{"user_id":"7","roles":[]},{"user_id":"5","nick":"Renamed"}],"updated_voice_states":[{"user_id":"6","member":{"nick":"New","roles":["40"]}}]}"#,
+    );
+    let menu = json!({
+        "navId":"dev-context","target":"dev-context","guildId":"10","roleId":"40",
+        "rows":[{"owner":"InRole","target":"dev-context","id":"vc-view-inrole"}],"answers":{}
+    });
+    let result = rig.before(crate::plugin_api::context_menu::OPEN_EVENT, &menu.to_string());
+    assert!(matches!(result, Some(Verdict::Replace(rows)) if rows.contains("vc-view-inrole")));
+    rig.click("context_menu", "InRole", "vc-view-inrole", menu);
+    let body = crate::components::plugin_modal::OPENED.lock().unwrap().pop().unwrap();
+    assert_eq!(
+        body["children"],
+        json!([
+            {"type":"user_mention","userId":"2","name":"Voice"},
+            {"type":"user_mention","userId":"3","name":"Merged"},
+            {"type":"user_mention","userId":"4","name":"Joined"},
+            {"type":"user_mention","userId":"5","name":"Renamed"},
+            {"type":"user_mention","userId":"6","name":"New"}
+        ])
+    );
+    rig.disable("InRole");
+}
+
+#[test]
 fn in_role_lists_each_known_role_mentioned_in_a_message_once() {
     use crate::api::state;
     let mut rig = Rig::new();

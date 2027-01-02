@@ -28,6 +28,10 @@ function recordMember(guildId: string, m: Record<string, any>): void {
     });
 }
 
+function recordVoiceMember(guildId: string, voice: Record<string, any>): void {
+    if (voice?.member) recordMember(guildId, { user_id: voice.user_id, ...voice.member });
+}
+
 function recordGuild(g: Record<string, any>): void {
     if (typeof g?.id !== "string") return;
     if (Array.isArray(g.channels)) {
@@ -42,8 +46,27 @@ function recordGuild(g: Record<string, any>): void {
         }
         guildRoles.set(g.id, map);
     }
+    if (Array.isArray(g.voice_states)) {
+        for (const voice of g.voice_states) recordVoiceMember(g.id, voice);
+    }
     if (Array.isArray(g.members)) {
         for (const m of g.members) recordMember(g.id, m);
+    }
+}
+
+interface GuildSnapshot {
+    guilds?: Record<string, any>[];
+    merged_members?: Record<string, any>[][];
+}
+
+function recordGuilds(data: GuildSnapshot): void {
+    if (!Array.isArray(data?.guilds)) return;
+    for (const [index, guild] of data.guilds.entries()) {
+        recordGuild(guild);
+        const members = data.merged_members?.[index];
+        if (typeof guild?.id === "string" && Array.isArray(members)) {
+            for (const member of members) recordMember(guild.id, member);
+        }
     }
 }
 
@@ -201,18 +224,21 @@ definePlugin({
     },
 
     gateway: {
-        READY(data: { guilds?: Record<string, any>[]; merged_members?: Record<string, any>[][]; }) {
+        READY(data: GuildSnapshot) {
             channelToGuild.clear();
             guildRoles.clear();
             guildMembers.clear();
-            if (!Array.isArray(data?.guilds)) return;
-            for (const [index, guild] of data.guilds.entries()) {
-                recordGuild(guild);
-                const members = data.merged_members?.[index];
-                if (guild?.id && Array.isArray(members)) {
-                    for (const member of members) recordMember(guild.id, member);
-                }
-            }
+            recordGuilds(data);
+        },
+        READY_SUPPLEMENTAL: recordGuilds,
+        PASSIVE_UPDATE_V1(data: Record<string, any>) {
+            recordGuild({ id: data?.guild_id, members: data?.members, voice_states: data?.voice_states });
+        },
+        PASSIVE_UPDATE_V2(data: Record<string, any>) {
+            recordGuild({ id: data?.guild_id, members: data?.updated_members, voice_states: data?.updated_voice_states });
+        },
+        VOICE_STATE_UPDATE(voice: Record<string, any>) {
+            if (typeof voice?.guild_id === "string") recordVoiceMember(voice.guild_id, voice);
         },
         GUILD_CREATE(g: Record<string, any>) {
             recordGuild(g);
