@@ -18874,6 +18874,50 @@ fn home_typing_tracks_each_private_channel_until_send_timeout_or_disable() {
 }
 
 #[test]
+fn whos_watching_refreshes_late_viewers_and_uses_the_stream_servers_avatar() {
+    use crate::api::state;
+    use crate::components::plugin_modal::OPENED;
+    use crate::plugin_api::extensions::visible_for_slot;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"10"}]}"#,
+    );
+    rig.builtin("WhosWatching");
+    rig.after(
+        "STREAM_CREATE",
+        r#"{"stream_key":"guild:10:11:848339671629299742","viewer_ids":["1"]}"#,
+    );
+    let chunk =
+        r#"{"guild_id":"10","members":[{"user":{"id":"1","username":"nobody","avatar":"global"},"avatar":"local"}]}"#;
+    state::ingest("GUILD_MEMBERS_CHUNK", chunk);
+    rig.after("GUILD_MEMBERS_CHUNK", chunk);
+    let entry = visible_for_slot("user_area")
+        .into_iter()
+        .find(|e| e.owner == "WhosWatching")
+        .unwrap();
+    rig.click("user_area", "WhosWatching", "stream-viewers", json!({}));
+    let list = OPENED.lock().unwrap().last().cloned().unwrap();
+    rig.after(
+        "STREAM_CREATE",
+        r#"{"stream_key":"call:12:848339671629299742","viewer_ids":["1"]}"#,
+    );
+    rig.click("user_area", "WhosWatching", "stream-viewers", json!({}));
+    let private = OPENED.lock().unwrap().last().cloned().unwrap();
+    rig.disable("WhosWatching");
+    state::reset();
+    assert_eq!(private["children"][1]["action"], "1");
+    assert!(private["children"][1]["children"][0]["src"].is_null());
+    assert_eq!(entry.meta["tooltip"], "Spectators (1)\nnobody");
+    assert_eq!(
+        list["children"][1]["children"][0]["src"],
+        "https://cdn.discordapp.com/guilds/10/users/1/avatars/local.png?size=256"
+    );
+}
+
+#[test]
 fn whos_watching_tracks_only_the_current_users_stream() {
     use crate::api::state;
     use crate::components::plugin_modal::OPENED;

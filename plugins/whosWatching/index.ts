@@ -1,7 +1,8 @@
 import { definePluginSettings } from "@api/Settings";
-import { RelationshipStore, UserStore } from "@api/Stores";
+import { GuildStore, RelationshipStore, UserStore } from "@api/Stores";
 import { addUserAreaButton, updateUserAreaButton } from "@api/UserArea";
 import { Devs, EquicordDevs } from "@utils/constants";
+import { avatarUrlFor } from "@utils/mentionAccessory";
 import { openModal } from "@utils/modal";
 import { openUserProfile } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -38,6 +39,14 @@ function spectators() {
 function render(): Equicord.UiNode {
     if (!viewers.length) return { type: "text", text: "No spectators", color: "muted" };
     const users = spectators();
+    const guildId = streamKey.startsWith("guild:") ? streamKey.split(":")[1] : undefined;
+    const avatars = new Map<string, string>();
+    if (guildId) {
+        for (const member of GuildStore.getGuild(guildId)?.members ?? []) {
+            const id = member?.user?.id ?? member?.user_id;
+            if (id && member.avatar) avatars.set(id, member.avatar);
+        }
+    }
     const missing = viewers.length - users.length;
     return {
         type: "scroll", id: button, maxHeight: 360, gap: 6,
@@ -45,7 +54,10 @@ function render(): Equicord.UiNode {
             { type: "text", text: `Spectators (${viewers.length})` },
             ...users.map(({ id, name }): Equicord.UiNode => ({
                 type: "row", gap: 6, action: id, hover: true, children: [
-                    { type: "avatar", userId: id, name, size: 28 },
+                    {
+                        type: "avatar", userId: id, name, size: 28,
+                        src: avatars.has(id) ? avatarUrlFor(id, { member: { avatar: avatars.get(id) } }, guildId).url : undefined,
+                    },
                     { type: "text", text: name },
                 ],
             })),
@@ -115,6 +127,11 @@ definePlugin({
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_UPDATE: refresh,
         RELATIONSHIP_REMOVE: refresh,
+        GUILD_MEMBERS_CHUNK({ members }) {
+            if (!viewers.length || !Array.isArray(members)) return;
+            const ids = new Set(viewers);
+            if (members.some(member => ids.has(member?.user?.id ?? member?.user_id))) refresh();
+        },
         STREAM_CREATE: update,
         STREAM_UPDATE: update,
         STREAM_DELETE({ stream_key }: Stream) {
@@ -122,6 +139,7 @@ definePlugin({
         },
         VOICE_STATE_UPDATE({ user_id, channel_id, self_stream }) {
             if (user_id === UserStore.getCurrentUser()?.id && (!channel_id || self_stream === false)) clear();
+            else if (viewers.includes(user_id)) refresh();
         },
     },
     stop: clear,
