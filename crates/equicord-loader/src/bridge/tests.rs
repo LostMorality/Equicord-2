@@ -15045,6 +15045,9 @@ fn whitelisted_emojis_resolve_aliases_and_confirm_replacing_the_list() {
         "GUILD_CREATE",
         r#"{"id":"901","name":"Test","emojis":[{"id":"902","name":"cat","animated":true}]}"#,
     );
+    let menu = json!({"navId":"expression-picker","navIds":["expression-picker"],"emojiId":"902","children":[]});
+    let verdict = rig.before(crate::plugin_api::context_menu::PATCH_EVENT, &menu.to_string());
+    assert!(matches!(verdict, Some(Verdict::Replace(data)) if data.contains("Add to Whitelist")));
     for draft in [":flame:", "🔥", "902", "<a:cat:902>"] {
         rig.ui_action(plugin, list, "draft", Some(draft));
         rig.ui_action(plugin, list, "add", None);
@@ -15055,6 +15058,13 @@ fn whitelisted_emojis_resolve_aliases_and_confirm_replacing_the_list() {
         saved.contains("Test (1)") && saved.contains("/emojis/902.gif") && saved.contains("we-del-cat"),
         "{saved}"
     );
+    rig.click(
+        "context_menu",
+        plugin,
+        "white-list-emoji",
+        json!({"target":"expression-picker","emojiId":"902"}),
+    );
+    assert_eq!(rig.render_ui(plugin, list).unwrap().to_string(), saved);
     rig.ui_action(plugin, "importEmojis", "import", None);
     rig.pump();
     assert_eq!(rig.render_ui(plugin, list).unwrap().to_string(), saved);
