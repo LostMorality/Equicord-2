@@ -376,14 +376,17 @@ fn gif_maker_offers_supported_images_and_respects_the_selected_attachment() {
         ]}}]})
         .to_string(),
     );
-    menu["messageId"] = json!("9");
-    for (id, offered) in [("10", true), ("11", true), ("999", false)] {
-        menu["attachmentId"] = json!(id);
-        let result = rig.before(event, &menu.to_string());
-        assert_eq!(
-            matches!(result, Some(Verdict::Replace(json)) if json.contains("Make GIF")),
-            offered
-        );
+    for message_id in [json!("9"), Value::Null] {
+        menu["messageId"] = message_id;
+        for (id, offered) in [("10", true), ("11", true), ("999", false)] {
+            menu["attachmentId"] = json!(id);
+            let result = rig.before(event, &menu.to_string());
+            assert_eq!(
+                matches!(result, Some(Verdict::Replace(json)) if json.contains("Make GIF")),
+                offered,
+                "{menu}"
+            );
+        }
     }
     crate::api::state::reset();
 }
@@ -28073,6 +28076,21 @@ fn gif_collections_move_and_send_the_selected_gif_from_the_picker() {
     let gifs = saved["collections"][0]["gifs"].as_array().unwrap();
     assert_eq!(gifs.len(), 2);
     assert!(gifs.iter().any(|gif| gif["url"] == "https://example.org/d.gif"));
+    let menu =
+        json!({"navId":"image-context","navIds":["image-context"],"channelId":"2","attachmentId":"6","children":[]});
+    let verdict = rig.before(crate::plugin_api::context_menu::PATCH_EVENT, &menu.to_string());
+    assert!(matches!(verdict, Some(Verdict::Replace(data)) if data.contains("add-to-collection")));
+    rig.click(
+        "context_menu",
+        "GifCollections",
+        "gc:A",
+        json!({"target":"image-context","channelId":"2"}),
+    );
+    let saved = rig.storage("GifCollections");
+    let added = saved["collections"][0]["gifs"].as_array().unwrap().last().unwrap();
+    assert_eq!(added["url"], "https://example.org/c.gif");
+    assert_eq!(added["messageId"], "5");
+    assert_eq!(added["attachmentId"], "6");
     for (id, mut message, expected) in [
         (
             "8",

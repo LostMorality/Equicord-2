@@ -1,9 +1,10 @@
 import { attachImage, saveBytes } from "@api/Files";
 import { canvas, decode, decodeVideo, encodeGif, encodePng, text } from "@api/Images";
 import { definePluginSettings, migratePluginSettings } from "@api/Settings";
-import { MessageStore, SelectedChannelStore } from "@api/Stores";
+import { SelectedChannelStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
 import { loadGoogleFont, searchGoogleFonts } from "@utils/googleFonts";
+import { imageTarget } from "@utils/imageActions";
 import { openModal } from "@utils/modal";
 import { showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -87,11 +88,11 @@ async function previewImage(frames: Equicord.ImageFrame[], modal?: Equicord.Cust
     return { type: "image" as const, src: `data:image/png;base64,${btoa(binary)}`, width, height };
 }
 
-const makeGif: Equicord.NavContextMenuPatchCallback = (children, { channelId, messageId, attachmentId, emojiId, gif }) => {
+const makeGif: Equicord.NavContextMenuPatchCallback = (children, context) => {
+    const { gif, emojiId } = context;
     if (emojiId) return;
-    const original = channelId && messageId ? MessageStore.getMessage(channelId, messageId) : undefined;
-    if (!original && !gif) return;
-    const message = original?.message_snapshots?.[0]?.message ?? original;
+    const { message, attachmentId } = imageTarget(context);
+    if (!message && !gif) return;
     const attachment = message?.attachments?.find((file: Record<string, string>) =>
         (!attachmentId || file.id === attachmentId) && (file.content_type
             ? /^(?:image\/(?:png|jpe?g|webp|gif)|video\/(?:mp4|webm|quicktime))(?:;|$)/i.test(file.content_type)

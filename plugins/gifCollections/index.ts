@@ -5,9 +5,10 @@ import { pickJson, saveJson } from "@api/Files";
 import { isPluginEnabled } from "@api/PluginManager";
 import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
-import { ChannelStore, FrecencyStore, MessageStore, PermissionStore, SelectedChannelStore } from "@api/Stores";
+import { ChannelStore, FrecencyStore, PermissionStore, SelectedChannelStore } from "@api/Stores";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, PermissionsBits } from "@utils/constants";
+import { imageTarget } from "@utils/imageActions";
 import { confirmAction, openModal } from "@utils/modal";
 import { showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -551,7 +552,8 @@ function openCreateCollectionModal(gif?: GifEntry): void {
     editor = modal;
 }
 
-const addCollectionPatch: NavContextMenuPatchCallback = (children, { channelId, messageId, attachmentId, navId, emojiId, gif, pickerOwner }) => {
+const addCollectionPatch: NavContextMenuPatchCallback = (children, context) => {
+    const { navId, emojiId, gif, pickerOwner } = context;
     if (gif && pickerOwner === "GifCollections") {
         const match = /^gc-(\d+)-(\d+)$/.exec(gif.id);
         if (!match || Number(match[1]) !== revision) return;
@@ -564,13 +566,15 @@ const addCollectionPatch: NavContextMenuPatchCallback = (children, { channelId, 
     const picked = gif && src && validLink(src) && validLink(gif.url ?? src)
         ? normalizeGif({ ...gif, id: undefined, src }) : null;
     if (navId === "gif-picker" && !picked) return;
-    if (navId === "image-context" && (!channelId || !messageId || emojiId)) return;
+    const { channelId, messageId, attachmentId, message: msg } = imageTarget(context);
+    if (navId === "image-context" && (!channelId || !(messageId || context.messageId) || emojiId)) return;
     const token = generation;
-    const message = channelId && messageId ? MessageStore.getMessage(channelId, messageId) : undefined;
-    const msg = message?.message_snapshots?.[0]?.message ?? message;
     if (msg) {
         const media = msg.attachments?.some((file: Record<string, any>) => isMediaAttachment(file, attachmentId));
         if (!media && (attachmentId || !msg.embeds?.some((e: Record<string, any>) => e.image || e.video || e.thumbnail))) return;
+    }
+    function selectedGif(event: Equicord.UiClickEvent) {
+        return picked ?? extractGifFromEvent(messageId ? { ...event, channelId, messageId } : event, attachmentId);
     }
     const rows: Equicord.ContextMenuChildItem[] = [];
     if (settings.store.showCopyImageLink) {
@@ -578,7 +582,7 @@ const addCollectionPatch: NavContextMenuPatchCallback = (children, { channelId, 
             id: "copy-image-link",
             label: "Copy Image Link",
             async onClick(event) {
-                const gif = picked ?? await extractGifFromEvent(event, attachmentId);
+                const gif = await selectedGif(event);
                 if (!gif || token !== generation || !started) return;
                 copyToClipboard?.(gif.url);
                 showToast?.("Image link copied to clipboard", "success");
@@ -593,7 +597,7 @@ const addCollectionPatch: NavContextMenuPatchCallback = (children, { channelId, 
                 id: col.name,
                 label: stripPrefix(col.name),
                 async onClick(event: Equicord.UiClickEvent) {
-                    const gif = picked ?? await extractGifFromEvent(event, attachmentId);
+                    const gif = await selectedGif(event);
                     if (token !== generation || !started) return;
                     const target = collections.find(c => c === col);
                     if (gif && target) addGifToTargetCollection(target, gif);
@@ -604,7 +608,7 @@ const addCollectionPatch: NavContextMenuPatchCallback = (children, { channelId, 
                 id: "create-collection",
                 label: "Create Collection",
                 async onClick(event: Equicord.UiClickEvent) {
-                    const gif = picked ?? await extractGifFromEvent(event, attachmentId);
+                    const gif = await selectedGif(event);
                     if (gif && token === generation && started) openCreateCollectionModal(gif);
                 },
             },
