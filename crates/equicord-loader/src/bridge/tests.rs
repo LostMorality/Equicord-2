@@ -11982,10 +11982,14 @@ fn dearrow_restores_the_latest_embed_without_reverting_unrelated_fields() {
     let edited: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(edited["embeds"][0], video);
     assert_eq!(edited["embeds"][1]["title"], "Clean");
-    crate::api::state::ingest("MESSAGE_UPDATE", &out);
+    let other = json!({"title":"Unrelated","url":"https://example.org"});
+    let moved = json!({"id":"883","channel_id":"33","embeds":[other, video, edited["embeds"][1]]});
+    let row = rig.message_accessory(plugin, 33, 883, moved);
+    assert_eq!(row["children"][0]["label"], "Dearrow 2");
+    assert_eq!(row["children"][1]["label"], "Restore original 3");
     rig.after("equicord:extension-action", &click.to_string());
     rig.pump();
-    assert_eq!(rig.storage(plugin)["all"], msg["embeds"]);
+    assert_eq!(rig.storage(plugin)["all"], json!([other, video, msg["embeds"][1]]));
     settings_model::remove(automatic);
     let ready = r#"{"user":{"id":"848339671629299742","username":"thororen"}}"#;
     crate::api::state::ingest("READY", ready);
