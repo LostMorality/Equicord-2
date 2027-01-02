@@ -3,6 +3,7 @@ import { isPluginEnabled } from "@api/PluginManager";
 import { Settings } from "@api/Settings";
 import { ChannelStore, GuildStore, UserStore } from "@api/Stores";
 import { getCachedUser } from "@api/Users";
+import { memberRoles } from "@utils/memberRoles";
 import { openUserProfile } from "@utils/native";
 
 interface Role {
@@ -85,7 +86,8 @@ export function addMentionAccessory(owner: "MentionAvatars" | "RoleColorEverywhe
             const user = member ? { ...member.user, ...mention, member: { ...member, ...mention?.member } } : mention;
             let top = role ? roles.find(r => r.id === id) : undefined;
             if (!role && colors) {
-                const ids = user?.member?.roles;
+                const current = memberRoles.get(guildId + ":" + id);
+                const ids = current === undefined ? user?.member?.roles : current;
                 if (Array.isArray(ids)) {
                     for (const r of roles) {
                         if (r.id !== guildId && ids.includes(r.id) && roleColor(r) && (!top || r.position > top.position)) top = r;

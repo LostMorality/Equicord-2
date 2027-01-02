@@ -20517,6 +20517,12 @@ fn role_color_everywhere_shares_mention_colors_with_avatars() {
     assert_eq!(rows[1]["children"][0]["text"], "@Admin");
     assert_eq!(rows[1]["children"][0]["color"], "#0000ff");
     assert_eq!(rows[2]["children"][0]["color"], "#ff55aa");
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"300","user":{"id":"111"},"roles":["102"]}"#,
+    );
+    let view = rig.message_accessory(plugin, 31, 444, message.clone());
+    assert_eq!(view["children"][0]["children"][0]["color"], "#0000ff");
     rig.builtin("MentionAvatars");
     let view = rig.message_accessory("MentionAvatars", 31, 442, message.clone());
     assert_eq!(view["children"][0]["children"][1]["color"], "#010000");
@@ -20524,6 +20530,15 @@ fn role_color_everywhere_shares_mention_colors_with_avatars() {
     let entries = extensions::visible_for_slot("message_accessory");
     let rows = message_accessories::resolve(31, 442, entries, || None);
     assert_eq!(rows.iter().filter(|child| child.entry.is_some()).count(), 1);
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"300","updated_members":[{"user_id":"111","roles":["102"]}]}"#,
+    );
+    let view = rig.message_accessory("MentionAvatars", 31, 445, message.clone());
+    assert_eq!(view["children"][0]["children"][1]["color"], "#0000ff");
+    rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"300","user":{"id":"111"}}"#);
+    let view = rig.message_accessory("MentionAvatars", 31, 446, message.clone());
+    assert!(view["children"][0]["children"][1]["color"].is_null());
     settings_model::set(key, false);
     rig.engine.handle(Task::Setting(key.to_owned()));
     let view = rig.message_accessory("MentionAvatars", 31, 443, message);
