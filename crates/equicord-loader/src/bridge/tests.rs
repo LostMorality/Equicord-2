@@ -29392,16 +29392,31 @@ fn favorite_anything_syncs_a_file_with_its_thumbnail_and_original_metadata() {
         rig.builtin(plugin);
         rig.pump();
         let item = "vc-favorite-anything";
-        let menu = json!({"navId":"message","channelId":"111","messageId":"222","attachmentId":"777",
+        for target in ["emojiId", "stickerId"] {
+            let menu = json!({"navId":"message","channelId":"111","messageId":"222",(target):"1",
+                "rows":[{"owner":plugin,"target":"message","id":item}],"answers":{}});
+            let Some(Verdict::Replace(data)) =
+                rig.before(crate::plugin_api::context_menu::OPEN_EVENT, &menu.to_string())
+            else {
+                panic!("{target}");
+            };
+            assert!(
+                serde_json::from_str::<Value>(&data).unwrap()["answers"][plugin][item].is_null(),
+                "{target}"
+            );
+        }
+        let message_id = local.then_some("222");
+        let menu = json!({"navId":"message","channelId":"111","messageId":message_id,"attachmentId":"777",
         "rows":[{"owner":plugin,"target":"message","id":item}],"answers":{}});
         rig.before(crate::plugin_api::context_menu::OPEN_EVENT, &menu.to_string());
         rig.click(
             "context_menu",
             plugin,
             item,
-            json!({"target":"message","channelId":"111","messageId":"222","attachmentId":"777"}),
+            json!({"target":"message","channelId":"111","messageId":message_id,"attachmentId":"777"}),
         );
         let calls = requests.lock().unwrap();
+        assert!(!calls.is_empty(), "message ID {message_id:?}");
         let calls = if local {
             calls.as_slice()
         } else {

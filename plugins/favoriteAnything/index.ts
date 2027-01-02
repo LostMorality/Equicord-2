@@ -6,6 +6,7 @@ import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings, migratePluginSettings } from "@api/Settings";
 import { ChannelStore, FrecencyStore, PermissionStore, SelectedChannelStore } from "@api/Stores";
 import { Devs, PermissionsBits } from "@utils/constants";
+import { imageTarget } from "@utils/imageActions";
 import { showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 import { deflateSync, inflateSync } from "fflate";
@@ -514,12 +515,16 @@ definePlugin({
                 icon: "icons/Star.svg",
                 id: "vc-favorite-anything",
                 label: "Favorite Attachment",
-                render({ attachmentId }) {
+                render(context) {
+                    if (context.emojiId || context.stickerId) return null;
+                    const { attachmentId } = context;
+                    const selected = attachmentId && !context.messageId ? imageTarget(context) : undefined;
+                    if (selected && !selected.message) return null;
                     return {
                         async onClick(event) {
                             const runId = currentRunId;
-                            const message = await getContextMessage(event);
-                            if (active && currentRunId === runId) toggleFavorites(extractEntries(message, attachmentId), event.messageId);
+                            const message = selected?.message ?? await getContextMessage(event);
+                            if (active && currentRunId === runId) toggleFavorites(extractEntries(message, attachmentId), selected?.messageId ?? event.messageId);
                         },
                     };
                 },
