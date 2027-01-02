@@ -64,6 +64,8 @@ definePlugin({
             refreshPreview();
         },
         GUILD_STICKERS_UPDATE: refreshPreview,
+        GUILD_CREATE: refreshPreview,
+        GUILD_DELETE: refreshPreview,
         CHANNEL_DELETE: discardSticker,
         THREAD_DELETE: discardSticker,
     },

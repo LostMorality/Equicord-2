@@ -9389,11 +9389,27 @@ fn sticker_paste_previews_and_removes_only_the_selected_channels_sticker() {
     let update = r#"{"guild_id":"50","stickers":[{"id":"77","name":"hello"}]}"#;
     crate::api::state::ingest("GUILD_STICKERS_UPDATE", update);
     rig.after("GUILD_STICKERS_UPDATE", update);
-    let button = crate::plugin_api::extensions::visible_for_slot("chat_button")
-        .into_iter()
-        .find(|entry| entry.id == "staged-sticker")
-        .unwrap();
-    assert_eq!(button.meta["label"], "hello");
+    let label = || {
+        crate::plugin_api::extensions::visible_for_slot("chat_button")
+            .into_iter()
+            .find(|entry| entry.id == "staged-sticker")
+            .unwrap()
+            .meta["label"]
+            .clone()
+    };
+    assert_eq!(label(), "hello");
+    for (event, data, name) in [
+        ("GUILD_DELETE", r#"{"id":"50","unavailable":true}"#, "Sticker 77"),
+        (
+            "GUILD_CREATE",
+            r#"{"id":"50","stickers":[{"id":"77","name":"back"}]}"#,
+            "back",
+        ),
+    ] {
+        crate::api::state::ingest(event, data);
+        rig.after(event, data);
+        assert_eq!(label(), name);
+    }
     select(&mut rig, "2");
     assert!(!preview());
     select(&mut rig, "1");
