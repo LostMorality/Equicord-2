@@ -1,12 +1,12 @@
 type Member = Record<string, any>;
 
 export function memberEvents(update: (guildId: string, members: Member[]) => void): Record<string, Equicord.Listener> {
-    function batch(guildId: string, members?: Member[], voices?: Member[]) {
+    function batch(guildId: string, members?: Member[], nested?: Member[]) {
         if (!guildId) return;
         const rows: Member[] = [];
-        if (Array.isArray(voices)) {
-            for (const voice of voices) {
-                if (voice?.member) rows.push({ user_id: voice.user_id, ...voice.member });
+        if (Array.isArray(nested)) {
+            for (const entry of nested) {
+                if (entry?.member) rows.push({ user_id: entry.user_id, ...entry.member });
             }
         }
         if (Array.isArray(members)) {
@@ -17,6 +17,10 @@ export function memberEvents(update: (guildId: string, members: Member[]) => voi
 
     function memberChanged(member: Member) {
         if (member.guild_id) update(member.guild_id, [member]);
+    }
+
+    function nestedMember(entry: Member) {
+        if (entry.member) batch(entry.guild_id, undefined, [entry]);
     }
 
     return {
@@ -32,8 +36,10 @@ export function memberEvents(update: (guildId: string, members: Member[]) => voi
         PASSIVE_UPDATE_V2({ guild_id, updated_members, updated_voice_states }) {
             batch(guild_id, updated_members, updated_voice_states);
         },
-        VOICE_STATE_UPDATE(voice) {
-            if (voice.member) batch(voice.guild_id, undefined, [voice]);
+        VOICE_STATE_UPDATE: nestedMember,
+        MESSAGE_REACTION_ADD: nestedMember,
+        THREAD_MEMBERS_UPDATE({ guild_id, added_members }) {
+            batch(guild_id, undefined, added_members);
         },
         GUILD_MEMBER_ADD: memberChanged,
         GUILD_MEMBER_UPDATE: memberChanged,
