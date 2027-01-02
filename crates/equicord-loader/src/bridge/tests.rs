@@ -42334,6 +42334,9 @@ fn view_icons_opens_animated_profile_banners_and_group_icons_in_image_modals() {
     use crate::plugin_api::profile_sections::{test_sections, view_icon_action};
     let mut rig = Rig::new();
     let plugin = "ViewIcons";
+    crate::api::state::reset();
+    crate::api::state::ingest("GUILD_CREATE", r#"{"id":"123","properties":{"banner":"server"}}"#);
+    crate::api::state::ingest("GUILD_UPDATE", r#"{"id":"123","name":"Renamed"}"#);
     settings_model::set("plugins.ViewIcons.enabled", true);
     settings_model::put("plugins.ViewIcons.format", json!("png"));
     let (_, code) = BUILTIN
@@ -42347,7 +42350,7 @@ fn view_icons_opens_animated_profile_banners_and_group_icons_in_image_modals() {
             code,
             r#"
     })({...equicord,stores:{...equicord.stores,activeChannelId:()=>"123",
-        channel:id=>id==="321"?{guild_id:"88"}:{type:3,icon:"group"},guild:()=>({banner:"server"}),
+        channel:id=>id==="321"?{guild_id:"88"}:{type:3,icon:"group"},
         profile:(_,guild)=>guild==="88"?{guild_member:{avatar:"member"}}:{user:{avatar:"photo"},user_profile:{banner:"a_banner"}}},
         RestAPI:{get:async()=>{equicord.storage.set("requested",true);return {body:{}};}},
         ui:{...equicord.ui,overlay:{viewport:()=>equicord.storage.get("server") ? {width:1600,height:520} :
@@ -42423,6 +42426,17 @@ fn view_icons_opens_animated_profile_banners_and_group_icons_in_image_modals() {
     let server = rig.storage(plugin)["image"].clone();
     assert_eq!(server["width"], 640, "{server}");
     assert_eq!(server["height"], 360);
+    assert_eq!(
+        server["src"],
+        "https://cdn.discordapp.com/banners/123/server.png?size=1024"
+    );
+    crate::api::state::ingest("GUILD_UPDATE", r#"{"id":"123","banner":null}"#);
+    let menu = rig.before(
+        "equicord:context-menu-patch",
+        r#"{"navId":"guild-context","navIds":["guild-context"],"guildId":"123","children":[]}"#,
+    );
+    assert!(!matches!(menu, Some(Verdict::Replace(rows)) if rows.contains("view-banner")));
+    crate::api::state::reset();
     let menu = json!({"navId":"user-context","navIds":["user-context"],"userId":"1","channelId":"321","children":[[]]});
     let result = rig.before("equicord:context-menu-patch", &menu.to_string());
     assert!(matches!(result, Some(Verdict::Replace(rows)) if rows.contains("view-server-avatar")));

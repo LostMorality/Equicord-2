@@ -718,7 +718,7 @@ fn record_guild(state: &mut ClientState, guild: &Value, self_member: Option<Valu
     if let Some(me) = self_member {
         put_self_member(&mut members, me);
     }
-    let summary = json!({
+    let mut summary = json!({
         "id": gid,
         "name": field("name").and_then(Value::as_str).unwrap_or_default(),
         "description": field("description"),
@@ -735,6 +735,18 @@ fn record_guild(state: &mut ClientState, guild: &Value, self_member: Option<Valu
         "member_count": guild.get("member_count").or_else(|| existing.as_ref().and_then(|e| e.get("member_count"))).cloned().unwrap_or(Value::Null),
         "channel_ids": channel_ids,
     });
+    for key in [
+        "banner",
+        "joined_at",
+        "vanity_url_code",
+        "preferred_locale",
+        "verification_level",
+        "premium_subscription_count",
+    ] {
+        if let Some(value) = field(key) {
+            summary[key] = value.clone();
+        }
+    }
     if let (Ok(id), Some(owner)) = (gid.parse(), summary["owner_id"].as_str().and_then(|o| o.parse().ok())) {
         state.guild_owners.insert(id, owner);
     }
@@ -3643,6 +3655,28 @@ mod tests {
                 { "user_id": "1", "roles": [] }
             ])
         );
+        reset();
+    }
+
+    #[test]
+    fn server_info_keeps_guild_details_across_partial_updates() {
+        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        reset();
+        ingest(
+            "GUILD_CREATE",
+            &json!({
+                "id":"10", "joined_at":"2026-01-01T00:00:00Z",
+                "properties":{"vanity_url_code":"test","preferred_locale":"fr","verification_level":2,"premium_subscription_count":4}
+            }).to_string(),
+        );
+        ingest("GUILD_UPDATE", r#"{"id":"10","premium_subscription_count":5}"#);
+        let guild = query("guild", "10", "");
+        assert_eq!(guild["joined_at"], "2026-01-01T00:00:00Z");
+        assert_eq!(guild["vanity_url_code"], "test");
+        assert_eq!(guild["preferred_locale"], "fr");
+        assert_eq!(guild["verification_level"], 2);
+        assert_eq!(guild["premium_subscription_count"], 5);
+        assert!(guild.get("banner").is_none());
         reset();
     }
 
