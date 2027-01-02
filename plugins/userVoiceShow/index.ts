@@ -133,6 +133,11 @@ definePlugin({
         },
         READY_SUPPLEMENTAL: hydrate,
         GUILD_CREATE: hydrate,
+        GUILD_DELETE: hydrate,
+        PASSIVE_UPDATE_V1: hydrate,
+        PASSIVE_UPDATE_V2({ updated_voice_states, removed_voice_states }) {
+            if (updated_voice_states?.length || removed_voice_states?.length) hydrate();
+        },
         VOICE_STATE_UPDATE({ user_id, channel_id }: { user_id: string; channel_id?: string | null }) {
             if (!user_id) return;
             const previous = channels.get(user_id);

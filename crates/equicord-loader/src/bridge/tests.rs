@@ -20956,6 +20956,48 @@ fn user_voice_show_delays_navigation_and_joins_only_on_a_double_click() {
 }
 
 #[test]
+fn user_voice_show_refreshes_cached_rows_on_passive_joins_and_leaves() {
+    use crate::api::state;
+    use crate::plugin_api::member_list_decorators::{Row, for_row};
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"10","owner_id":"848339671629299742",
+            "channels":[{"id":"22","guild_id":"10","name":"Voice","type":2}]}]}"#,
+    );
+    rig.builtin("UserVoiceShow");
+    let row = Row::Member {
+        guild: 10,
+        user: 1,
+        owner: false,
+    };
+    for_row(row);
+    rig.pump();
+    assert!(for_row(row).is_empty());
+    for (event, data, present) in [
+        (
+            "PASSIVE_UPDATE_V1",
+            r#"{"guild_id":"10","voice_states":[{"user_id":"1","channel_id":"22","member":{"user":{"id":"1","username":"nobody"}}}]}"#,
+            true,
+        ),
+        (
+            "PASSIVE_UPDATE_V2",
+            r#"{"guild_id":"10","removed_voice_states":["1"]}"#,
+            false,
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        for_row(row);
+        rig.pump();
+        assert_eq!(!for_row(row).is_empty(), present, "{event}");
+    }
+    state::reset();
+}
+
+#[test]
 fn user_voice_show_updates_other_participants_when_someone_leaves() {
     use crate::api::state;
     use crate::plugin_api::member_list_decorators::{Row, for_row};
