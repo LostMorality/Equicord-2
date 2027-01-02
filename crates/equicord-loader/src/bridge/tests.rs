@@ -4148,6 +4148,41 @@ fn typing_indicator_targets_sidebar_rows_and_clears_threads() {
 }
 
 #[test]
+fn typing_tweaks_migrates_the_self_indicator() {
+    let mut rig = Rig::new();
+    settings_model::set("plugins.AmITyping.enabled", true);
+    rig.builtin("TypingTweaks");
+    assert!(settings_model::get("plugins.TypingTweaks.amITyping"));
+    assert!(settings_model::value("plugins.AmITyping.enabled").is_none());
+}
+
+#[test]
+fn typing_tweaks_refreshes_when_a_typing_user_is_ignored() {
+    use crate::api::state;
+    use crate::plugin_api::typing_tweaks;
+
+    plugins::natives::register_os();
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"private_channels":[{"id":"11","type":1}]}"#,
+    );
+    rig.builtin("TypingTweaks");
+    rig.after("equicord:channel-select", r#"{"channelId":"11"}"#);
+    rig.after("TYPING_START", r#"{"user_id":"1","channel_id":"11"}"#);
+    assert_eq!(typing_tweaks::current_state().users.len(), 1);
+    for ignored in [true, false] {
+        let data = json!({"id":"1","type":1,"user_ignored":ignored}).to_string();
+        state::ingest("RELATIONSHIP_UPDATE", &data);
+        rig.after("RELATIONSHIP_UPDATE", &data);
+        assert_eq!(typing_tweaks::current_state().users.is_empty(), ignored);
+    }
+    rig.disable("TypingTweaks");
+    state::reset();
+}
+
+#[test]
 fn typing_tweaks_group_names_and_follow_the_active_composer() {
     use crate::api::state;
     use crate::plugin_api::{extensions, typing_tweaks};

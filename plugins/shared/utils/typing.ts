@@ -70,6 +70,7 @@ export function trackTyping(refresh: () => void) {
             CHANNEL_DELETE({ id }: Record<string, any>) { remove(id); },
             THREAD_DELETE({ id }: Record<string, any>) { remove(id); },
             RELATIONSHIP_ADD: refresh,
+            RELATIONSHIP_UPDATE: refresh,
             RELATIONSHIP_REMOVE: refresh,
             USER_GUILD_SETTINGS_UPDATE: refresh,
         },

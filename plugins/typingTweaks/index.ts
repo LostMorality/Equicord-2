@@ -1,4 +1,4 @@
-import { definePluginSettings } from "@api/Settings";
+import { definePluginSettings, migratePluginToSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, RelationshipStore, UserStore } from "@api/Stores";
 import { Devs, EquicordDevs } from "@utils/constants";
 import { setTypingTweaks } from "@utils/native";
@@ -92,6 +92,8 @@ function refresh() {
         users: payload,
     });
 }
+
+migratePluginToSettings(true, "TypingTweaks", "AmITyping", "amITyping");
 
 definePlugin({
     name: "TypingTweaks",
