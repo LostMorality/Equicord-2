@@ -1,4 +1,4 @@
-import { channelOverrides, mutedUntil, showNotification } from "@api/Notifications";
+import { channelOverrides, mutedUntil, notificationAvatar, showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PresenceStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
@@ -307,18 +307,14 @@ definePlugin({
 
             if (!shouldNotify || PresenceStore.getStatus().status === "dnd") return;
 
-            const authorName = UserStore.getUser(msg.author?.id)?.username || msg.author?.username || "Unknown";
+            const author = msg.author?.id ? UserStore.getUser(msg.author.id) : undefined;
+            const authorName = author?.username || msg.author?.username || "Unknown";
             const channelName = ch.name || (isDM ? "DM" : "Group");
             const body = formatContent(msg);
-            const authorId = msg.author?.id ? String(msg.author.id) : "";
-            const avatarHash = msg.author?.avatar ?? (authorId ? UserStore.getUser(authorId)?.avatar : undefined);
-            const icon = authorId && avatarHash
-                ? `https://cdn.discordapp.com/avatars/${authorId}/${avatarHash}.png?size=128`
-                : undefined;
             showNotification({
                 title: `${authorName} in ${channelName}`,
                 body,
-                icon,
+                icon: msg.author?.id ? notificationAvatar({ ...author, ...msg.author }) : undefined,
                 onClick: () => openChannel?.(msg.channel_id, guildId ?? null, msg.id),
             });
         },

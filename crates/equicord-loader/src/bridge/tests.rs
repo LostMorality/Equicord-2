@@ -8403,6 +8403,38 @@ fn toast_clicks_ignore_deleted_channels_and_account_switches() {
 }
 
 #[test]
+fn ping_notifications_show_default_avatars_when_an_author_removes_theirs() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card, log_entries};
+    use std::sync::atomic::Ordering;
+
+    let mut rig = Rig::new();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"users":[{"id":"1","username":"nobody","avatar":"previous","discriminator":"0003"}],"private_channels":[{"id":"11","type":1}]}"#,
+    );
+    rig.builtin("PingNotifications");
+    CARDS.store(true, Ordering::Relaxed);
+    rig.after(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"11","author":{"id":"1"},"content":"first"}"#,
+    );
+    rig.after(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"11","author":{"id":"1","avatar":null},"content":"second"}"#,
+    );
+    CARDS.store(false, Ordering::Relaxed);
+    card::drain();
+    state::reset();
+    let entries = log_entries();
+    assert_eq!(
+        entries[1]["icon"],
+        "https://cdn.discordapp.com/avatars/1/previous.png?size=128"
+    );
+    assert_eq!(entries[0]["icon"], "https://cdn.discordapp.com/embed/avatars/3.png");
+}
+
+#[test]
 fn ping_notifications_follow_thread_renames_and_deletions() {
     use crate::api::state;
     use crate::plugin_api::notifications::{CARDS, card};

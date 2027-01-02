@@ -1,11 +1,10 @@
-import { channelOverrides, mutedUntil, showNotification } from "@api/Notifications";
+import { channelOverrides, mutedUntil, notificationAvatar, showNotification } from "@api/Notifications";
 import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PresenceStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { getLegacyUserSetting } from "@api/UserSettings";
 import { Devs, EquicordDevs } from "@utils/constants";
 import { messagePreview } from "@utils/inlineMarkdown";
-import { defaultAvatarIndex } from "@utils/mentionAccessory";
 import { openChannel, showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -18,12 +17,6 @@ function parseIdList(str: string): string[] {
 
 let ignoredUsers: string[] = [];
 let notifyFor: string[] = [];
-
-function avatarUrl(user: Record<string, any>): string {
-    return user.avatar
-        ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`
-        : `https://cdn.discordapp.com/embed/avatars/${defaultAvatarIndex(user.id, user.discriminator)}.png`;
-}
 
 function toastOptions() {
     if (settings.store.useDesktopSettings) return undefined;
@@ -135,7 +128,7 @@ const settings = definePluginSettings({
                 showNotification({
                     title: "Example Notification",
                     body: "This is an example toast notification!",
-                    icon: typeof me?.id === "string" ? avatarUrl(me) : undefined,
+                    icon: typeof me?.id === "string" ? notificationAvatar(me) : undefined,
                     permanent: false,
                     noPersist: true,
                     toast: toastOptions(),
@@ -277,7 +270,7 @@ definePlugin({
             showNotification({
                 title: place || author,
                 body: place ? `${author}: ${body}` : body,
-                icon: icon ?? avatarUrl(msg.author),
+                icon: icon ?? notificationAvatar(msg.author),
                 noPersist: true,
                 toast: toastOptions(),
                 onClick() {
