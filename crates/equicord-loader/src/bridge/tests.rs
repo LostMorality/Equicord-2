@@ -21220,6 +21220,26 @@ fn image_filename_matches_native_tiles_without_guessing_their_order() {
         }),
     );
     assert_eq!(media_tooltip(81, 84, 0), None);
+    let forwarded = rig.message_accessory(
+        "ImageFilename",
+        81,
+        85,
+        json!({"message_snapshots":[{"message":{
+            "attachments":[
+                {"id":"96","url":"https://example.org/forward.png"},
+                {"id":"97","url":"https://example.org/hidden.png","spoiler":true}
+            ],
+            "embeds":[{"images":[
+                {"url":"https://example.org/first.jpg"},
+                {"url":"https://example.org/second.jpg"}
+            ]}]
+        }}]}),
+    );
+    assert_eq!(media_tooltip(81, 85, 96).as_deref(), Some("forward.png"));
+    assert_eq!(media_tooltip(81, 85, 97), None);
+    assert_eq!(media_tooltip(81, 85, 0), None);
+    assert_eq!(forwarded["children"][1]["tooltip"], "first.jpg");
+    assert_eq!(forwarded["children"][2]["tooltip"], "second.jpg");
     rig.disable("ImageFilename");
 }
 
@@ -23057,6 +23077,18 @@ fn image_filename_hover_uses_gif_links_and_optional_full_urls() {
         }
     }
     settings_model::set("plugins.ImageFilename.showFullUrl", false);
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"503","channel_id":"81","attachments":[],"embeds":[],"message_snapshots":[{"message":{"attachments":[{"id":"94","url":"https://example.org/forward.png"}]}}]}"#,
+    );
+    resolve_nodes(POPOVER, 81, 503, visible_for_slot(POPOVER));
+    rig.pump();
+    let shown = resolve_nodes(POPOVER, 81, 503, visible_for_slot(POPOVER));
+    assert_eq!(shown[0].meta["label"], "forward.png");
+    let menu =
+        r#"{"navId":"image-context","navIds":["image-context"],"channelId":"81","attachmentId":"94","children":[]}"#;
+    assert!(matches!(rig.before("equicord:context-menu-patch", menu),
+        Some(Verdict::Replace(rows)) if rows.contains("forward.png")));
     state::reset();
 }
 
