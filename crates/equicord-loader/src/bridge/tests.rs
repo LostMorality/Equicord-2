@@ -1632,6 +1632,33 @@ fn gif_maker_previews_the_bubble_and_preserves_frame_delays() {
     assert_eq!(video["source"], "data:image/png;base64,AQ==");
     assert_eq!(video["delays"], json!([30, 40, 30]));
     assert_eq!(video["previewDelays"], video["delays"]);
+    for (id, mime, file, delays) in [
+        ("4", "image/png", "still.mp4", json!([40, 70])),
+        ("5", "video/mp4", "clip.png", json!([30, 40, 30])),
+        ("6", "video/mp4", "clip.gif", json!([40, 70])),
+    ] {
+        let url = format!("https://media.discordapp.net/{file}");
+        crate::api::state::ingest(
+            "MESSAGE_CREATE",
+            &json!({"id":id,"channel_id":"2","attachments":[
+                {"filename":file,"content_type":mime,"proxy_url":url}
+            ]})
+            .to_string(),
+        );
+        rig.before(
+            crate::plugin_api::context_menu::PATCH_EVENT,
+            &json!({"navId":"message","navIds":["message"],"channelId":"2","messageId":id,"children":[]}).to_string(),
+        );
+        rig.click(
+            "context_menu",
+            "GifMaker",
+            "vc-gifmaker",
+            json!({"target":"message","channelId":"2","messageId":id}),
+        );
+        let saved = rig.storage("GifMaker");
+        assert_eq!(saved["media"], url);
+        assert_eq!(saved["delays"], delays, "{file}");
+    }
     for (item, expected) in [
         (
             json!({"id":"tenor:12","video":"https://media.tenor.com/abcPo/cat.mp4?sig=ok"}),

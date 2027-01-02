@@ -116,7 +116,9 @@ const makeGif: Equicord.NavContextMenuPatchCallback = (children, { channelId, me
             }
         }
     }
-    let video = /^video\//i.test(attachment?.content_type) || /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(attachment?.filename || url);
+    let video = attachment?.content_type
+        ? /^video\//i.test(attachment.content_type)
+        : /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(attachment?.filename || url);
     if (!url && !attachmentId) {
         url = message?.content?.match(/\bhttps:\/\/[^\s<>]+?\.gif(?:[?#][^\s<>]*?)?(?=[.,;:!?)\]}"'»]*(?:$|[\s>]))/i)?.[0];
     }
