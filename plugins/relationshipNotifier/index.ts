@@ -47,6 +47,11 @@ const settings = definePluginSettings({
         description: "Notify when a role is removed from you",
         default: true,
     },
+    addedRoles: {
+        type: OptionType.BOOLEAN,
+        description: "Notify when a role is given to you",
+        default: true,
+    },
 });
 
 type Lists = {
@@ -98,7 +103,7 @@ let initialCheck: number | undefined;
 const selfRemoved = new Set<string>();
 const selfRemovedTimers = new Map<string, number>();
 const guildRoles = new Map<string, string[]>();
-const selfRemovedRoles = new Set<string>();
+const selfChangedRoles = new Set<string>();
 
 function clearAccount() {
     for (const timer of selfRemovedTimers.values()) clearTimeout(timer);
@@ -108,6 +113,12 @@ function clearAccount() {
     groupIcons.clear();
     me = undefined;
     lists = { guilds: {}, groups: {}, friends: {}, requests: {} };
+}
+
+function roleChanges(previous: string[], current: string[]) {
+    const before = new Set(previous);
+    const after = new Set(current);
+    return [previous.filter(id => !after.has(id)), current.filter(id => !before.has(id))];
 }
 
 function notify(text: string, userId?: string, iconUrl?: string) {
@@ -258,7 +269,7 @@ async function syncAndRunChecks(ready?: Ready) {
 
 definePlugin({
     name: "RelationshipNotifier",
-    description: "Notifies you when a friend, group chat, or server removes you.",
+    description: "Notifies you when a friend, group chat, or server removes you, or when your server roles change.",
     authors: [Devs.nick],
     isVencord: true,
     tags: ["Friends", "Notifications"],
@@ -273,19 +284,21 @@ definePlugin({
         clearTimeout(initialCheck);
         initialCheck = undefined;
         guildRoles.clear();
-        selfRemovedRoles.clear();
+        selfChangedRoles.clear();
         clearAccount();
     },
     onBeforeRestRequest(request) {
         const member = /\/guilds\/(\d+)\/members\/(\d+|@me)(?:\/roles\/(\d+))?(?:\?|$)/.exec(request.url);
         if (member && (member[2] === "@me" || member[2] === me)) {
             const [, guildId, , roleId] = member;
-            const removed = request.method === "DELETE" && roleId
-                ? [roleId]
-                : request.method === "PATCH" && Array.isArray(request.body?.roles)
-                    ? (guildRoles.get(guildId) ?? []).filter(id => !request.body.roles.includes(id))
-                    : [];
-            for (const id of removed) selfRemovedRoles.add(`${guildId}:${id}`);
+            const previous = guildRoles.get(guildId);
+            if (!previous) return;
+            if (roleId) {
+                const method = previous.includes(roleId) ? "DELETE" : "PUT";
+                if (request.method === method) selfChangedRoles.add(`${guildId}:${roleId}`);
+            } else if (request.method === "PATCH" && Array.isArray(request.body?.roles)) {
+                for (const id of roleChanges(previous, request.body.roles).flat()) selfChangedRoles.add(`${guildId}:${id}`);
+            }
             return;
         }
         if (request.method !== "DELETE") return;
@@ -306,7 +319,7 @@ definePlugin({
             initialCheck = undefined;
             if (me !== data.user?.id) clearAccount();
             guildRoles.clear();
-            selfRemovedRoles.clear();
+            selfChangedRoles.clear();
             data?.guilds?.forEach((guild, i) => {
                 const self = data.merged_members?.[i]?.find(m => (m.user_id ?? m.user?.id) === data.user?.id);
                 if (self?.roles) guildRoles.set(guild.id, self.roles.map(String));
@@ -319,12 +332,22 @@ definePlugin({
             guildRoles.set(guild_id, roles.map(String));
             save();
             const name = lists.guilds[guild_id];
-            if (!settings.store.roles || !previous || name == null) return;
-            const removed = previous.filter(id => !roles.includes(id) && !selfRemovedRoles.delete(`${guild_id}:${id}`));
-            if (!removed.length) return;
+            if (!previous || name == null) return;
+            const [removed, added] = roleChanges(previous, roles).map(ids =>
+                ids.filter(id => !selfChangedRoles.delete(`${guild_id}:${id}`))
+            );
+            if (!removed.length && !added.length) return;
             const guildRolesList: { id: string; name: string; }[] = GuildStore.getGuild(guild_id)?.roles ?? [];
-            const names = removed.map(id => `"${guildRolesList.find(r => r.id === id)?.name ?? id}"`);
-            notify(`You lost the role(s) ${names.join(", ")} in ${name}`, undefined, guildIcons.get(guild_id));
+            const names = new Map(guildRolesList.map(role => [role.id, role.name]));
+            for (const [ids, enabled, action] of [
+                [removed, settings.store.roles, "lost"],
+                [added, settings.store.addedRoles, "were given"],
+            ] as const) {
+                if (!enabled || !ids.length) continue;
+                const labels = ids.map(id => `"${names.get(id) ?? id}"`);
+                const count = ids.length === 1 ? "1 role" : `${ids.length} roles`;
+                notify(`You ${action} ${count} in ${name}: ${labels.join(", ")}`, undefined, guildIcons.get(guild_id));
+            }
         },
         GUILD_CREATE(guild: Guild) {
             const name = guild.properties?.name ?? guild.name;

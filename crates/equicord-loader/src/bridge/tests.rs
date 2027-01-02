@@ -5867,7 +5867,7 @@ fn relationship_notifier_uses_ready_before_an_older_sync_finishes() {
         bodies,
         [
             "Ada removed you as a friend.",
-            r#"You lost the role(s) "60" in Current"#,
+            r#"You lost 1 role in Current: "60""#,
             "You were removed from the group Ada, Bob.",
             "A friend request from Bob has been removed.",
         ]
@@ -6037,9 +6037,35 @@ fn relationship_notifier_toasts_removals_offline_and_live() {
     );
     rig.after(
         "GUILD_MEMBER_UPDATE",
-        r#"{"guild_id":"11","user":{"id":"5"},"roles":["62"]}"#,
+        r#"{"guild_id":"11","user":{"id":"5"},"roles":["62","63","64"]}"#,
     );
-    assert_eq!(drain_bodies(), [r#"You lost the role(s) "61" in Kept Server"#]);
+    assert_eq!(
+        drain_bodies(),
+        [
+            r#"You lost 1 role in Kept Server: "61""#,
+            r#"You were given 2 roles in Kept Server: "63", "64""#,
+        ]
+    );
+    rig.before(
+        "equicord:rest-before",
+        r#"{"method":"PATCH","url":"/guilds/11/members/@me","body":{"roles":["62","63","65"]}}"#,
+    );
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"11","user":{"id":"5"},"roles":["62","63","65"]}"#,
+    );
+    assert!(drain_bodies().is_empty());
+    rig.before(
+        "equicord:rest-before",
+        r#"{"method":"PUT","url":"/guilds/11/members/5/roles/65"}"#,
+    );
+    settings_model::set("plugins.RelationshipNotifier.addedRoles", false);
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"11","user":{"id":"5"},"roles":["62","63","66"]}"#,
+    );
+    assert_eq!(drain_bodies(), [r#"You lost 1 role in Kept Server: "65""#]);
+    settings_model::remove("plugins.RelationshipNotifier.addedRoles");
 
     rig.after("GUILD_DELETE", r#"{"id":"12","unavailable":true}"#);
     rig.after("GUILD_DELETE", r#"{"id":"11"}"#);
