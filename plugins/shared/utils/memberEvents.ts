@@ -19,6 +19,18 @@ export function memberEvents(update: (guildId: string, members: Member[]) => voi
         if (member.guild_id) update(member.guild_id, [member]);
     }
 
+    function messageChanged({ guild_id, author, member, mentions }: Member) {
+        if (!guild_id) return;
+        const members = [];
+        if (author?.id && member) members.push({ ...member, user: author });
+        if (Array.isArray(mentions)) {
+            for (const user of mentions) {
+                if (user?.id && user.member) members.push({ ...user.member, user });
+            }
+        }
+        if (members.length) update(guild_id, members);
+    }
+
     function nestedMember(entry: Member) {
         if (entry.member) batch(entry.guild_id, undefined, [entry]);
     }
@@ -37,6 +49,8 @@ export function memberEvents(update: (guildId: string, members: Member[]) => voi
             batch(guild_id, updated_members, updated_voice_states);
         },
         VOICE_STATE_UPDATE: nestedMember,
+        MESSAGE_CREATE: messageChanged,
+        MESSAGE_UPDATE: messageChanged,
         MESSAGE_REACTION_ADD: nestedMember,
         THREAD_MEMBERS_UPDATE({ guild_id, added_members }) {
             batch(guild_id, undefined, added_members);

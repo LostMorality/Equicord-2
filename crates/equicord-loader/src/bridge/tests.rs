@@ -18363,6 +18363,18 @@ fn timeout_decorations_follow_passive_and_voice_members_across_sessions() {
                 json!({"guild_id":"222","added_members":[{"user_id":"1","member":{"communication_disabled_until":"2099-01-01T00:00:00Z"}}]}),
                 true,
             ),
+            (
+                59,
+                "MESSAGE_UPDATE",
+                json!({"guild_id":"222","author":{"id":"1"},"member":{"communication_disabled_until":null}}),
+                false,
+            ),
+            (
+                60,
+                "MESSAGE_CREATE",
+                json!({"guild_id":"222","mentions":[{"id":"1","member":{"communication_disabled_until":"2099-01-01T00:00:00Z"}}]}),
+                true,
+            ),
         ] {
             rig.after(event, &data.to_string());
             state::ingest(
@@ -30569,6 +30581,16 @@ fn equicord_helper_rechecks_support_roles_after_member_changes() {
         (
             "MESSAGE_REACTION_ADD",
             json!({"guild_id":guild,"user_id":"1","member":{"roles":roles}}),
+            true,
+        ),
+        (
+            "MESSAGE_CREATE",
+            json!({"guild_id":guild,"author":{"id":"1"},"member":{"roles":[]}}),
+            false,
+        ),
+        (
+            "MESSAGE_UPDATE",
+            json!({"guild_id":guild,"mentions":[{"id":"1","member":{"roles":roles}}]}),
             true,
         ),
     ] {
