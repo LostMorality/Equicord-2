@@ -18,6 +18,10 @@ function refreshGuild({ guild_id }: { guild_id?: string }) {
     }
 }
 
+function refreshSnapshot({ id }: { id: string }) {
+    refreshGuild({ guild_id: id });
+}
+
 const settings = definePluginSettings({
     hideToggle: {
         type: OptionType.BOOLEAN,
@@ -47,6 +51,8 @@ definePlugin({
             tableGuilds.clear();
             raw.clear();
         },
+        GUILD_CREATE: refreshSnapshot,
+        GUILD_UPDATE: refreshSnapshot,
         CHANNEL_CREATE: refreshGuild,
         CHANNEL_UPDATE: refreshGuild,
         CHANNEL_DELETE: refreshGuild,

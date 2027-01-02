@@ -23645,18 +23645,40 @@ fn markdown_tables_resolve_visible_mentions_in_the_messages_guild() {
         let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
         crate::plugin_api::message_accessories::resolve(1001, 26, entries, || None)
     };
-    for (event, data, expected) in [
+    for (event, data, role, channel) in [
         (
             "GUILD_ROLE_UPDATE",
             json!({"guild_id":"777","role":{"id":"101","name":"Crew"}}),
+            "@Crew",
             "<#1002>",
         ),
         (
             "CHANNEL_UPDATE",
             json!({"id":"1002","guild_id":"777","name":"lobby","permission_overwrites":[]}),
+            "@Crew",
             "#lobby",
         ),
-        ("CHANNEL_DELETE", json!({"id":"1002","guild_id":"777"}), "<#1002>"),
+        (
+            "GUILD_UPDATE",
+            json!({"id":"777","data_mode":"partial","partial_updates":{
+                "roles":[{"id":"777","permissions":"1024"},{"id":"101","name":"Staff"}],
+                "channels":[{"id":"1002","type":0,"name":"welcome"}]
+            }}),
+            "@Staff",
+            "#welcome",
+        ),
+        (
+            "GUILD_CREATE",
+            json!({"id":"777","roles":[{"id":"777","permissions":"1024"},{"id":"101","name":"Hosts"}]}),
+            "@Hosts",
+            "#welcome",
+        ),
+        (
+            "CHANNEL_DELETE",
+            json!({"id":"1002","guild_id":"777"}),
+            "@Hosts",
+            "<#1002>",
+        ),
     ] {
         state::ingest(event, &data.to_string());
         rig.after(event, &data.to_string());
@@ -23664,8 +23686,8 @@ fn markdown_tables_resolve_visible_mentions_in_the_messages_guild() {
         rig.pump();
         let entry = render().into_iter().find_map(|child| child.entry).unwrap();
         let rows = &entry.meta["node"]["children"][0]["children"];
-        assert_eq!(rows[2]["children"][0]["children"][0]["text"], "@Crew");
-        assert_eq!(rows[4]["children"][1]["children"][0]["text"], expected);
+        assert_eq!(rows[2]["children"][0]["children"][0]["text"], role, "{event}");
+        assert_eq!(rows[4]["children"][1]["children"][0]["text"], channel, "{event}");
         assert_eq!(rows[6]["children"][0]["children"][0]["text"], "<@&101>");
     }
     state::reset();
