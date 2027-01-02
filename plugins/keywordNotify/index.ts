@@ -173,7 +173,8 @@ function processIncomingMessage(data: Record<string, any>, history?: { entries: 
     const entries = history?.entries ?? loadEntries();
     if (!entries.length || (typeof data.content !== "string" && !Array.isArray(data.embeds))) return;
     const channelGuildId = resolveGuildId(data);
-    const cached = !history && data.channel_id && data.id && (!data.author || data.mentions === undefined || !channelGuildId)
+    const partial = !data.author || data.mentions === undefined || data.content === undefined || !data.timestamp || !channelGuildId;
+    const cached = !history && data.channel_id && data.id && partial
         ? MessageStore.getMessage(String(data.channel_id), String(data.id))
         : undefined;
     const authorObj = data.author ?? cached?.author;

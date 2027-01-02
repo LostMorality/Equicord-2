@@ -9247,6 +9247,18 @@ fn keyword_notify_keeps_existing_mentions_on_partial_edits() {
         "MESSAGE_CREATE",
         r#"{"channel_id":"11","id":"1","content":"See <@300>","author":{"id":"200","username":"nobody"},"mentions":[{"id":"300","username":"other"}]}"#,
     );
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"11","guild_id":"20","id":"2","content":"Earlier","timestamp":"2024-01-01T00:00:00Z","author":{"id":"1","username":"nobody"}}"#,
+    );
+    let embed = json!({
+        "channel_id":"11","guild_id":"20","id":"2","author":{"id":"1","username":"nobody"},
+        "mentions":[],"embeds":[{"title":"phoenix"}]
+    });
+    rig.before("MESSAGE_UPDATE", &embed.to_string());
+    let log = &rig.storage("KeywordNotify")["keywordLog"][0];
+    assert_eq!(log["content"], "Earlier\nphoenix");
+    assert_eq!(log["timestamp"], "2024-01-01T00:00:00Z");
     let mut edit = json!({"channel_id":"11","id":"1","embeds":[{"title":"phoenix"}]});
     let Some(Verdict::Replace(out)) = rig.before("MESSAGE_UPDATE", &edit.to_string()) else {
         panic!("expected a keyword mention");
