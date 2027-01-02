@@ -25,7 +25,8 @@ export function parseTables(content: string): Table[] {
         if (!line.includes("|")) return undefined;
 
         let text = line.trim();
-        if (!/(?:^|[^\\])(?:\\\\)*\|/.test(text) && text.split("|").length >= 3) {
+        if (!/(?:^|[^\\])(?:\\\\)*\|/.test(text)) {
+            if (text.split("|").length < 3) return undefined;
             text = text.replace(/\\\|/g, "|");
         }
         const cells: string[] = [];
@@ -45,11 +46,11 @@ export function parseTables(content: string): Table[] {
             }
         }
         if (cell) cells.push(cell.trim());
-        if (cells.length < 2) return undefined;
+        if (!cells.length) return undefined;
         return {
             cells,
             outer: text.startsWith("|") && text.endsWith("|"),
-            separator: cells.every(value => /^:?-{3,}:?$/.test(value)),
+            separator: cells.length >= 2 && cells.every(value => /^:?-{3,}:?$/.test(value)),
         };
     });
 
@@ -57,7 +58,7 @@ export function parseTables(content: string): Table[] {
     for (let start = 0; start < rows.length - 1; start++) {
         const first = rows[start];
         const next = rows[start + 1];
-        if (!first || first.separator || !next) continue;
+        if (!first || first.cells.length < 2 || first.separator || !next) continue;
         const header = next.separator;
         if (!header && (!first.outer || first.cells.length < 3)) continue;
         const columns = header ? next.cells : first.cells;

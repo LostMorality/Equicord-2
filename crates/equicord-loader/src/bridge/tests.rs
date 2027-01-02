@@ -20015,6 +20015,25 @@ fn markdown_tables_resolve_visible_mentions_in_the_messages_guild() {
 }
 
 #[test]
+fn markdown_tables_pad_single_cell_rows_without_shifting_wrapped_text() {
+    let mut rig = Rig::new();
+    rig.builtin("MarkdownTables");
+    let table = rig.message_accessory(
+        "MarkdownTables",
+        11,
+        26,
+        json!({"content":"A | B\n--- | ---\n| first |\nsecond | detail\nwrapped\n| third |"}),
+    );
+    assert_valid_ui_node(&table, "MarkdownTables");
+    let rows = &table["children"][0]["children"];
+    assert_eq!(rows.as_array().unwrap().len(), 7);
+    assert_eq!(rows[2]["children"][0]["children"][0]["text"], "first");
+    assert_eq!(rows[2]["children"][1]["children"][0]["text"], "");
+    assert_eq!(rows[4]["children"][1]["children"][0]["text"], "detail\nwrapped");
+    assert_eq!(rows[6]["children"][0]["children"][0]["text"], "third");
+}
+
+#[test]
 fn markdown_tables_mix_code_with_formatted_cells() {
     let mut rig = Rig::new();
     rig.builtin("MarkdownTables");
@@ -20114,6 +20133,8 @@ fn markdown_tables_render_and_toggle_independently() {
         (5003, "    a|b\n    ---|---\n    1|2"),
         (5004, "a|b\n---|---\n||secret|| | x"),
         (5005, "a|b\n---|---"),
+        (5008, "| single |\n---|---\n1|2"),
+        (5009, "a|b\n| --- |\n1|2"),
     ] {
         crate::api::state::ingest(
             "MESSAGE_CREATE",
