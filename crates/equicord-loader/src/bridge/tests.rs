@@ -29557,6 +29557,35 @@ fn file_upload_uses_the_selected_host_and_shares_only_the_uploaded_path() {
         let body = stored["calls"][0]["text"].as_str().unwrap();
         assert!(body.contains(&format!("filename=\"{expected}\"")), "{body}");
     }
+    crate::api::state::reset();
+    crate::api::state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"id":"22","channel_id":"11","message_snapshots":[{"message":{"attachments":[
+            {"id":"33","url":"https://source.invalid/first.png"},
+            {"id":"44","url":"https://source.invalid/selected.png"}
+        ]}}]}"#,
+    );
+    for (nav, message, id, name) in [
+        ("message", Some("22"), "44", "selected.png"),
+        ("image-context", None, "33", "first.png"),
+    ] {
+        let menu = json!({
+            "navId":nav,"navIds":[nav],"channelId":"11","messageId":message,"attachmentId":id,"children":[]
+        });
+        let result = rig.before("equicord:context-menu-patch", &menu.to_string());
+        assert!(matches!(result, Some(Verdict::Replace(rows)) if rows.contains("file-upload")));
+        rig.click(
+            "context_menu",
+            plugin,
+            "file-upload",
+            json!({"target":nav,"channelId":"11","messageId":message}),
+        );
+        rig.pump();
+        let stored = rig.storage(plugin);
+        let body = stored["calls"][0]["text"].as_str().unwrap();
+        assert!(body.contains(&format!("filename=\"{name}\"")), "{body}");
+    }
+    crate::api::state::reset();
     settings_model::put("plugins.FileUpload.serviceType", json!("encryptinghost"));
     settings_model::put("plugins.FileUpload.encryptingHostKey", json!("example"));
     let encrypted = upload(&mut rig);
