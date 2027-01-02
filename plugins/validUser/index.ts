@@ -46,7 +46,8 @@ function cacheUser(user: Record<string, any>): void {
         const oldest = userCache.keys().next().value;
         if (oldest !== undefined) userCache.delete(oldest);
     }
-    userCache.set(user.id, user);
+    const { member, ...account } = user;
+    userCache.set(user.id, account);
 }
 
 function resolveCachedUser(id: string): Record<string, any> | undefined {
@@ -106,7 +107,7 @@ async function nextMention() {
             const mentions = [...(message.mentions ?? [])];
             const index = mentions.findIndex(u => u?.id === id);
             if (index >= 0 && mentions[index].username) continue;
-            if (index >= 0) mentions[index] = user;
+            if (index >= 0) mentions[index] = { ...mentions[index], ...user };
             else mentions.push(user);
             updateMessage(channelId, messageId, { mentions });
         }
@@ -156,7 +157,7 @@ function hydrateMentions(msg: Record<string, any>, unresolved?: Set<string>): bo
         if (cached) {
             if (!Array.isArray(msg.mentions)) msg.mentions = [];
             const index = msg.mentions.findIndex((u: any) => u?.id === id);
-            if (index >= 0) msg.mentions[index] = cached;
+            if (index >= 0) msg.mentions[index] = { ...msg.mentions[index], ...cached };
             else msg.mentions.push(cached);
             existing.add(id);
             changed = true;

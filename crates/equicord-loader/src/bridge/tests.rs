@@ -15366,6 +15366,34 @@ fn valid_user_only_offers_visible_mentions() {
 }
 
 #[test]
+fn valid_user_keeps_mention_members_in_their_own_server() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("ValidUser");
+    let user = "848339671629299742";
+    let first = json!({
+        "guild_id":"10","content":format!("<@{user}>"),
+        "mentions":[{"id":user,"username":"thororen","member":{"nick":"First","roles":["11"]}}]
+    });
+    rig.before("MESSAGE_CREATE", &first.to_string());
+    for member in [Value::Null, json!({"nick":"Second","roles":["21"]})] {
+        let mut mention = json!({"id":user});
+        if !member.is_null() {
+            mention["member"] = member.clone();
+        }
+        let message = json!({"guild_id":"20","content":format!("<@{user}>"),"mentions":[mention]});
+        let Some(Verdict::Replace(data)) = rig.before("MESSAGE_CREATE", &message.to_string()) else {
+            panic!("missing cached user");
+        };
+        let updated: Value = serde_json::from_str(&data).unwrap();
+        assert_eq!(updated["mentions"][0]["username"], "thororen");
+        assert_eq!(updated["mentions"][0]["member"], member);
+    }
+    state::reset();
+}
+
+#[test]
 fn valid_user_resolves_one_mention_across_history_and_skips_edited_messages() {
     use crate::api::state;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15392,7 +15420,9 @@ fn valid_user_resolves_one_mention_across_history_and_skips_edited_messages() {
         })
     }));
     rig.builtin(plugin);
-    let message = json!({"content":format!("<@{user}> <@!{user}>"),"mentions":[{"id":user}]});
+    let member = json!({"nick":"Reader","roles":["11"]});
+    let message =
+        json!({"guild_id":"10","content":format!("<@{user}> <@!{user}>"),"mentions":[{"id":user,"member":member}]});
     for event in ["MESSAGE_CREATE", "MESSAGE_UPDATE"] {
         rig.before(event, &message.to_string());
         rig.pump();
@@ -15422,9 +15452,11 @@ fn valid_user_resolves_one_mention_across_history_and_skips_edited_messages() {
     assert_eq!(profile["badges"][0]["id"], "staff");
     assert_eq!(profile["badges"][1]["id"], "hypesquad_house_1");
     assert_eq!(profile["badges"][2]["id"], "premium");
+    let mut mention = resolved.clone();
+    mention["member"] = member;
     assert_eq!(
         state::query("message", &channel.to_string(), &id.to_string())["mentions"],
-        json!([resolved])
+        json!([mention])
     );
     assert_eq!(
         state::query("message", &channel.to_string(), &(id + 1).to_string())["mentions"],
