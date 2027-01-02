@@ -3,6 +3,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, UserStore, VoiceStateStore } from "@api/Stores";
 import { addUserAreaButton, updateUserAreaButton } from "@api/UserArea";
 import { Devs, EquicordDevs, PermissionsBits } from "@utils/constants";
+import { memberRoleEvents, memberRoles, updateMember } from "@utils/memberRoles";
 import definePlugin, { OptionType } from "@utils/types";
 
 const settings = definePluginSettings({
@@ -150,9 +151,12 @@ definePlugin({
         tick = undefined;
         clearButton();
         rendered.clear();
+        memberRoles.clear();
     },
     gateway: {
+        ...memberRoleEvents(refreshMemberListDecorators),
         READY({ user }) {
+            memberRoles.clear();
             readySelf = user?.id;
             session = undefined;
             rendered.clear();
@@ -169,7 +173,8 @@ definePlugin({
             const channel = session === undefined && self ? VoiceStateStore.getVoiceStateForUser(self)?.channel_id : session?.channel;
             if (channel === channel_id) updateSession();
         },
-        VOICE_STATE_UPDATE({ user_id, channel_id, connected_at }) {
+        VOICE_STATE_UPDATE({ user_id, channel_id, connected_at, guild_id, member }) {
+            if (guild_id && member) updateMember(guild_id, { user_id, ...member });
             if (user_id === (readySelf ?? UserStore.getCurrentUser()?.id)) {
                 const state = VoiceStateStore.getVoiceStateForUser(user_id);
                 updateSession(channel_id, connected_at ?? (state?.channel_id === channel_id ? state?.connected_at : undefined));
@@ -191,7 +196,10 @@ definePlugin({
         let color: string | undefined;
         if (settings.store.showRoleColor && guildId && state.guild_id === guildId) {
             const guild = GuildStore.getGuild(guildId);
-            const ids = state.member?.roles ?? guild?.members?.find((m: any) => (m.user?.id ?? m.user_id) === user.id)?.roles;
+            const current = memberRoles.get(guildId + ":" + user.id);
+            const ids = current === undefined
+                ? state.member?.roles ?? guild?.members?.find((m: any) => (m.user?.id ?? m.user_id) === user.id)?.roles
+                : current;
             let position = -1;
             for (const role of guild?.roles ?? []) {
                 if (role.id === guildId || !ids?.includes(role.id) || role.position <= position) continue;

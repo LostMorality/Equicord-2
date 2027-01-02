@@ -33098,6 +33098,16 @@ fn call_timer_uses_the_voice_guild_color_and_exact_join_time() {
     let shown = for_row(row);
     assert_eq!(shown[0].text.as_deref(), Some("01:01"));
     assert_eq!(shown[0].color, green);
+    let changed = r#"{"guild_id":"55","user":{"id":"10"},"roles":["1"]}"#;
+    state::ingest("GUILD_MEMBER_UPDATE", changed);
+    rig.after("GUILD_MEMBER_UPDATE", changed);
+    rig.after("equicord:member-decorators", rows);
+    assert_eq!(for_row(row)[0].color, styles::parse_css_color("#0000ff").unwrap().0);
+    let voice = r#"{"guild_id":"55","user_id":"10","channel_id":"21","member":{"roles":["2"]}}"#;
+    state::ingest("VOICE_STATE_UPDATE", voice);
+    rig.after("VOICE_STATE_UPDATE", voice);
+    rig.after("equicord:member-decorators", rows);
+    assert_eq!(for_row(row)[0].color, green);
     rig.disable("CallTimer");
     for key in keys {
         settings_model::remove(&format!("plugins.CallTimer.{key}"));
