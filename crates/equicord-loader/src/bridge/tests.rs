@@ -29278,6 +29278,49 @@ fn draft_navigator_refreshes_channel_names_and_closes_on_account_switch() {
 }
 
 #[test]
+fn edit_users_applies_overrides_once_to_authors_replies_and_mentions_in_history() {
+    use crate::plugin_api::{extensions, message_accessories};
+
+    let mut rig = Rig::new();
+    let key = "plugins.EditUsers.users";
+    settings_model::put(
+        key,
+        json!({"848339671629299742":{
+            "username":"Alias","flags":9,"decoration":"frame","nameplate":{"skuId":"7","asset":"plate"}
+        }}),
+    );
+    rig.builtin("EditUsers");
+    let user = json!({"id":"848339671629299742","username":"thororen"});
+    let other = json!({"id":"1","username":"nobody"});
+    let message = json!({
+        "id":"701","channel_id":"70","content":"unchanged","author":user,
+        "member":{"nick":"Server","avatar":"guild"},
+        "referenced_message":{"author":user,"member":{"nick":null},"content":"reply"},
+        "mentions":[other, user]
+    });
+    crate::api::state::ingest("MESSAGE_CREATE", &message.to_string());
+    let entries = extensions::visible_for_slot("message_accessory");
+    message_accessories::resolve(70, 701, entries, || None);
+    rig.pump();
+    let result: Value = serde_json::from_str(&crate::api::state::query_json("message", "70", "701")).unwrap();
+    assert_eq!(result["author"]["username"], "Alias");
+    assert_eq!(result["author"]["avatar_decoration_data"]["asset"], "frame");
+    assert_eq!(result["author"]["collectibles"]["nameplate"]["asset"], "plate");
+    assert_eq!(result["member"], json!({"nick":"Server","avatar":null}));
+    assert_eq!(result["referenced_message"]["member"]["nick"], "Alias");
+    assert_eq!(result["referenced_message"]["content"], "reply");
+    assert_eq!(result["mentions"][0], other);
+    assert_eq!(result["mentions"][1]["global_name"], "Alias");
+    assert_eq!(result["content"], "unchanged");
+    assert!(matches!(
+        rig.before("MESSAGE_UPDATE", &result.to_string()),
+        Some(Verdict::Pass)
+    ));
+    rig.disable("EditUsers");
+    settings_model::remove(key);
+}
+
+#[test]
 fn edit_users_updates_merged_members_and_incremental_sidebar_rows() {
     let mut rig = Rig::new();
     let key = "plugins.EditUsers.users";
