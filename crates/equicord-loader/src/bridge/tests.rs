@@ -23695,7 +23695,7 @@ fn custom_rpc_ignores_disabled_edits_and_late_assets_for_another_profile() {
         "plugins.CustomRPC.profiles",
         json!([
             {"id":"a","appID":"100000000000000000","appName":"Alpha","imageBig":"logo"},
-            {"id":"b","appID":"200000000000000000","appName":"Beta","imageSmall":"logo"}
+            {"id":"b","appID":"200000000000000000","appName":"Beta","imageSmall":"logo","timestampMode":1}
         ]),
     );
     rig.load(
@@ -23703,8 +23703,10 @@ fn custom_rpc_ignores_disabled_edits_and_late_assets_for_another_profile() {
         &[
             r#"
             const requests = [], frames = [];
+            let now = 1000;
+            equicord.gateway.on("test:time", data => now = data.now);
             equicord.gateway.on("test:asset", ({id}) => requests.shift()({body:[{name:"logo",id}]}));
-            ((equicord) => {
+            ((equicord, Date) => {
             "#,
             code,
             r#"
@@ -23714,7 +23716,7 @@ fn custom_rpc_ignores_disabled_edits_and_late_assets_for_another_profile() {
                     equicord.storage.set("frames", frames);
                 }},
                 RestAPI: {get: () => new Promise(resolve => requests.push(resolve))}
-            });
+            }, class extends Date { static now() { return now; } });
             "#,
         ]
         .concat(),
@@ -23736,11 +23738,14 @@ fn custom_rpc_ignores_disabled_edits_and_late_assets_for_another_profile() {
     rig.pump();
     rig.ui_action(plugin, "config", "select-profile", Some("a"));
     assert_eq!(rig.storage(plugin)["frames"][2][0]["assets"]["large_image"], "111");
+    rig.after("test:time", r#"{"now":5000}"#);
     rig.ui_action(plugin, "config", "select-profile", Some("b"));
+    rig.after("test:time", r#"{"now":6000}"#);
     rig.after("test:asset", r#"{"id":"222"}"#);
     rig.pump();
     let beta = rig.storage(plugin)["frames"][4][0].clone();
     assert_eq!(beta["assets"]["small_image"], "222");
+    assert_eq!(beta["timestamps"]["start"], 5000);
     let mut game = beta.clone();
     game["details"] = json!("In a match");
     let frame = json!({"op":3,"name":"PRESENCE_UPDATE","d":{"activities":[game,beta]}});
