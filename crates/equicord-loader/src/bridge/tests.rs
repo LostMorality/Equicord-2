@@ -8825,6 +8825,11 @@ fn i_love_spam_preserves_high_flags_and_scrubs_cached_replies() {
     let member = json!({"user":{"id":"201","public_flags":(high | (1 << 20)).to_string()}});
     for (event, data, path) in [
         ("RELATIONSHIP_UPDATE", member.clone(), ""),
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            json!({"channel_id":"11", "user":member["user"]}),
+            "",
+        ),
         ("PASSIVE_UPDATE_V1", json!({"members":[member]}), "/members/0"),
         (
             "PASSIVE_UPDATE_V2",
@@ -8860,8 +8865,14 @@ fn i_love_spam_preserves_high_flags_and_scrubs_cached_replies() {
         assert_eq!(data.pointer(path).unwrap()["user"]["public_flags"], high.to_string());
         assert!(matches!(rig.before(event, &out), Some(Verdict::Pass)));
     }
-    let merged = json!({"merged_members":[[entry]], "merged_presences":{"friends":[entry],"guilds":[[entry]]}});
-    for event in ["READY", "READY_SUPPLEMENTAL"] {
+    for (event, channels) in [
+        ("READY", "private_channels"),
+        ("READY_SUPPLEMENTAL", "lazy_private_channels"),
+    ] {
+        let merged = json!({
+            "merged_members":[[entry]], "merged_presences":{"friends":[entry],"guilds":[[entry]]},
+            (channels):[{"id":"11","recipients":[entry["user"], member["user"]]}]
+        });
         let Some(Verdict::Replace(out)) = rig.before(event, &merged.to_string()) else {
             panic!("expected merged users in {event}");
         };
@@ -8869,6 +8880,8 @@ fn i_love_spam_preserves_high_flags_and_scrubs_cached_replies() {
         assert_eq!(data["merged_members"][0][0]["user"]["flags"], flags);
         assert_eq!(data["merged_presences"]["friends"][0]["user"]["flags"], flags);
         assert_eq!(data["merged_presences"]["guilds"][0][0]["user"]["flags"], flags);
+        assert_eq!(data[channels][0]["recipients"][0]["flags"], flags);
+        assert_eq!(data[channels][0]["recipients"][1]["public_flags"], high.to_string());
         assert!(matches!(rig.before(event, &out), Some(Verdict::Pass)));
     }
     let guild = json!({"members":[entry], "presences":[entry], "voice_states":[{"member":entry}]});
