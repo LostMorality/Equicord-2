@@ -6,6 +6,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, UserStore } from "@api/Stores";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, PermissionsBits } from "@utils/constants";
+import { memberRoleEvents, memberRoles as currentRoles } from "@utils/memberRoles";
 import { openModal, showAlert } from "@utils/modal";
 import { formatRoleColor, getRoleMemberIds, viewRoleIcon } from "@utils/roleContext";
 import definePlugin, { OptionType } from "@utils/types";
@@ -508,8 +509,10 @@ async function showPermissions(event: Equicord.UiClickEvent, scope: "guild" | "c
         const userId = event.userId;
         if (!userId) return;
         const cachedMember = guild?.members?.find((member: any) => member?.user?.id === userId || member?.user_id === userId);
+        const current = currentRoles.get(guildId + ":" + userId);
+        if (current === null) return;
         let member = cachedMember;
-        if (!member) {
+        if (!member && !current) {
             const profile = await RestAPI.get({
                 url: `/users/${userId}/profile`,
                 query: { guild_id: guildId },
@@ -522,11 +525,11 @@ async function showPermissions(event: Equicord.UiClickEvent, scope: "guild" | "c
             }
         }
         const isOwner = guild?.owner_id === userId;
-        if (!member && !isOwner) {
+        if (!member && !current && !isOwner) {
             showAlert("Permissions Viewer", "Could not load this server member.");
             return;
         }
-        const assigned = new Set<string>(member?.roles ?? []);
+        const assigned = new Set<string>(current ?? member?.roles ?? []);
         const memberRoles = roles.filter(role => role.id === guildId || assigned.has(role.id));
         const user = UserStore.getUser(userId) ?? member?.user;
         const header = member?.nick || user?.username || userId;
@@ -568,7 +571,7 @@ function makeContextMenuPatch(childId: string | string[], scope: "guild" | "chan
     return (children, context) => {
         const { channelId, guildId, userId } = context;
         if (scope === "guild" && !guildId) return;
-        if (scope === "user" && (!userId || !guildId)) return;
+        if (scope === "user" && (!userId || !guildId || currentRoles.get(guildId + ":" + userId) === null)) return;
         if (scope === "channel" && (!channelId || !guildId && ChannelStore.getChannel(channelId))) return;
         const item = {
             id: "perm-viewer-permissions",
@@ -590,6 +593,7 @@ definePlugin({
     authors: [Devs.Nuckyz, Devs.Ven],
     isVencord: true,
     settings,
+    gateway: memberRoleEvents(),
 
     contextMenus: {
         "user-context": makeContextMenuPatch("roles", "user"),
@@ -612,6 +616,7 @@ definePlugin({
     },
 
     stop() {
+        currentRoles.clear();
         while (cleanups.length) cleanups.pop()?.();
     },
 });

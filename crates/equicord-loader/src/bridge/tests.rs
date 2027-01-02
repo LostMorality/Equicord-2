@@ -42839,6 +42839,60 @@ fn a_late_member_popout_cannot_replace_a_new_role_menu() {
 }
 
 #[test]
+fn permission_rows_use_current_member_roles_and_skip_departed_users() {
+    let mut rig = Rig::new();
+    let plugin = "PermissionsViewer";
+    settings_model::set("plugins.PermissionsViewer.enabled", true);
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name PermissionsViewer\n"))
+        .unwrap();
+    rig.load(
+        plugin,
+        &[
+            "((equicord) => {\n",
+            code,
+            r#"
+        })({...equicord,
+            stores:{...equicord.stores,guild:()=>({
+                id:"10",roles:[{id:"11",name:"Old",position:2},{id:"13",name:"New",position:1}],
+                members:[{user:{id:"12",username:"nobody"},roles:["11"]}]
+            })},
+            RestAPI:{get:async () => {throw Error("unexpected fetch");}},
+            ui:{...equicord.ui,modals:{...equicord.ui.modals,open(opts){
+                equicord.storage.set("body",opts.body);
+                return {update(){},close(){}};
+            }}}
+        });
+    "#,
+        ]
+        .concat(),
+    );
+    let menu = json!({"navId":"user-context","navIds":["user-context"],"guildId":"10","userId":"12","children":[[{"id":"roles","native":0}]]}).to_string();
+    for (guild, expected) in [("20", "Old"), ("10", "New")] {
+        rig.after(
+            "PASSIVE_UPDATE_V2",
+            &json!({"guild_id":guild,"updated_members":[{"user_id":"12","roles":["13"]}]}).to_string(),
+        );
+        rig.before("equicord:context-menu-patch", &menu);
+        rig.click(
+            "context_menu",
+            plugin,
+            "perm-viewer-permissions",
+            json!({"target":"user-context","guildId":"10","userId":"12"}),
+        );
+        rig.pump();
+        let body = rig.storage(plugin)["body"].to_string();
+        assert!(body.contains(expected), "{expected} missing");
+    }
+    rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"10","user":{"id":"12"}}"#);
+    assert!(
+        !matches!(rig.before("equicord:context-menu-patch", &menu), Some(Verdict::Replace(rows)) if rows.contains("perm-viewer-permissions"))
+    );
+    rig.disable(plugin);
+}
+
+#[test]
 fn permission_rows_refresh_only_requested_members_in_the_open_guild() {
     let mut rig = Rig::new();
     let plugin = "PermissionsViewer";
