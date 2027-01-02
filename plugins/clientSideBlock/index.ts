@@ -242,8 +242,9 @@ function hiddenReply({ id, channel_id, guild_id, author, timestamp }: Record<str
 
 function handleMessageEvent(msg: Record<string, any>) {
     if (!msg) return;
-    const guildId = resolveGuildId(msg);
-    if (shouldHideMessageFrom(msg?.author?.id, guildId)) {
+    const cached = !msg.author?.id && msg.channel_id && msg.id && MessageStore.getMessage(msg.channel_id, msg.id);
+    const guildId = resolveGuildId(msg) ?? cached?.guild_id;
+    if (shouldHideMessageFrom(msg.author?.id ?? cached?.author?.id, guildId)) {
         return false;
     }
     const reply = referencedMessage(msg);
