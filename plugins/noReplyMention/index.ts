@@ -1,7 +1,7 @@
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, MessageStore, UserStore } from "@api/Stores";
 import { Devs, EquicordDevs } from "@utils/constants";
-import { memberRoleEvents, memberRoles, updateMember } from "@utils/memberRoles";
+import { memberRoleEvents, memberRoles, updateMember, updateMessageMembers } from "@utils/memberRoles";
 import definePlugin, { OptionType } from "@utils/types";
 
 const settings = definePluginSettings({
@@ -62,9 +62,7 @@ function recordMessage(msg: Record<string, any>): void {
     const guildId = msg?.guild_id ?? previous?.guildId;
     const userId = msg?.author?.id ?? previous?.authorId;
     cacheMessage(msg?.id, userId, guildId);
-    if (typeof guildId === "string" && typeof userId === "string") {
-        updateMember(guildId, { user_id: userId, roles: msg.member?.roles });
-    }
+    updateMessageMembers(guildId, userId, msg.member, msg.mentions);
     const ref = msg?.referenced_message;
     if (!ref) return;
     const refGuild = ref.guild_id ?? guildId;

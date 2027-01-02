@@ -9962,6 +9962,11 @@ fn no_reply_mention_sets_pending_defaults() {
         r#"{"id":"m6","guild_id":"g1","author":{"id":"400"},"referenced_message":{"id":"m7","author":{"id":"1"},"member":{"roles":["900"]}}}"#,
     );
     assert_eq!(reply_to(&mut rig, "m7", false), true);
+    rig.after(
+        "MESSAGE_UPDATE",
+        r#"{"id":"m6","mentions":[{"id":"500","member":{"roles":["900"]}}]}"#,
+    );
+    assert_eq!(reply_to(&mut rig, "m4", false), true);
     rig.after("GUILD_ROLE_DELETE", r#"{"guild_id":"g1","role_id":"900"}"#);
     assert_eq!(reply_to(&mut rig, "m7", false), false);
     assert_eq!(reply_to(&mut rig, "m2", false), false);
@@ -18045,6 +18050,16 @@ fn show_roles_in_chat_uses_current_membership_for_badges_and_menus() {
             "VOICE_STATE_UPDATE",
             r#"{"guild_id":"222","user_id":"1","member":{"roles":[]}}"#,
             "",
+        ),
+        (
+            "MESSAGE_CREATE",
+            r#"{"id":"43","channel_id":"23","guild_id":"222","author":{"id":"1"},"member":{"roles":["20"]}}"#,
+            "Writer",
+        ),
+        (
+            "MESSAGE_UPDATE",
+            r#"{"id":"44","channel_id":"23","guild_id":"222","mentions":[{"id":"1","member":{"roles":["10"]}}]}"#,
+            "Reader",
         ),
     ] {
         state::ingest(event, data);

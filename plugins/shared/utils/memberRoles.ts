@@ -13,6 +13,20 @@ export function updateMember(guildId: string, member: Record<string, any>, remov
     return true;
 }
 
+export function updateMessageMembers(
+    guildId: string, authorId: string, member: { roles?: unknown } | undefined, mentions: unknown, refresh?: (id: string) => void,
+) {
+    if (!guildId) return;
+    function record(userId: string, roles: unknown) {
+        if (!userId || !Array.isArray(roles)) return;
+        const known = memberRoles.has(guildId + ":" + userId);
+        if (updateMember(guildId, { user_id: userId, roles }) && known) refresh?.(userId);
+    }
+    record(authorId, member?.roles);
+    if (!Array.isArray(mentions)) return;
+    for (const user of mentions) record(user?.id, user?.member?.roles);
+}
+
 function updateMembers(guildId: string, members: unknown, nested?: unknown) {
     let changed = false;
     if (Array.isArray(nested)) {
@@ -37,6 +51,10 @@ export function memberRoleEvents(
 
     function nestedMemberChanged({ guild_id, user_id, member }: Record<string, any>) {
         if (member && updateMember(guild_id, { user_id, ...member })) refresh(member.user?.id ?? member.user_id ?? user_id);
+    }
+
+    function messageChanged({ guild_id, author, member, mentions }: Record<string, any>) {
+        updateMessageMembers(guild_id, author?.id, member, mentions, refresh);
     }
 
     function clearGuild({ id }: { id: string }) {
@@ -66,6 +84,8 @@ export function memberRoleEvents(
         PASSIVE_UPDATE_V2({ guild_id, updated_members, updated_voice_states }) {
             if (updateMembers(guild_id, updated_members, updated_voice_states)) refresh();
         },
+        MESSAGE_CREATE: messageChanged,
+        MESSAGE_UPDATE: messageChanged,
         VOICE_STATE_UPDATE: nestedMemberChanged,
         MESSAGE_REACTION_ADD: nestedMemberChanged,
         THREAD_MEMBERS_UPDATE({ guild_id, added_members }) {
