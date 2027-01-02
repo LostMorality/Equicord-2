@@ -7953,6 +7953,20 @@ fn toast_previews_show_media_names_and_hide_spoilers() {
         ),
         (json!({"embeds":[{"description":"hidden","spoiler":true}]}), "[spoiler]"),
         (json!({"sticker_items":[{"name":"Wave"}]}), "Wave"),
+        (
+            json!({"flags":32768,"attachments":[{"filename":"hidden.png"}],"components":[
+                {"type":17,"spoiler":true,"components":[{"type":10,"content":"hidden"}]},
+                {"type":9,"components":[{"type":10,"content":"**News** ||hidden||"}]},
+                {"type":10,"content":"Details"}
+            ]}),
+            "News [spoiler]\nDetails",
+        ),
+        (
+            json!({"flags":32768,"attachments":[{"filename":"hidden.png"}],"components":[
+                {"type":12,"items":[{"spoiler":true,"media":{"attachment_id":"2"}}]}
+            ]}),
+            "[spoiler]",
+        ),
     ] {
         message["channel_id"] = json!("11");
         message["author"] = json!({"id":"1","username":"nobody","discriminator":"0003"});
@@ -15030,6 +15044,18 @@ fn message_link_tooltips_load_on_hover_and_use_reply_and_forward_content() {
         }),
     );
     assert_eq!(forward["children"][0]["tooltip"], "Forwarded message: some text");
+    let forward = rig.message_accessory(
+        plugin,
+        channel,
+        205,
+        json!({
+            "author":{"id":"1"},"message_reference":{"type":1,"message_id":"206"},
+            "message_snapshots":[{"message":{"flags":32768,"components":[
+                {"type":17,"components":[{"type":10,"content":"**News** ||hidden||"}]}
+            ]}}]
+        }),
+    );
+    assert_eq!(forward["children"][0]["tooltip"], "Forwarded message: News [spoiler]");
     settings_model::remove(key);
     crate::api::rest::clear_test_mock();
 }

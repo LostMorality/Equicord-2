@@ -3,14 +3,13 @@ import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, MessageStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
-import { messageMarkdown } from "@utils/inlineMarkdown";
+import { componentPreview, messageMarkdown } from "@utils/inlineMarkdown";
 import { linkedChannel, messageLinks } from "@utils/messageLinks";
 import { openChannel } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
 const TENOR_RE = /^https:\/\/(?:www\.)?tenor\.com\//;
 const MAX_CACHE = 300;
-const IS_COMPONENTS_V2 = 1 << 15;
 
 interface CachedLinkedMsg {
     sources: Set<string>;
@@ -71,35 +70,18 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     const author = msg.author ?? {};
     const attachments: Record<string, any>[] = Array.isArray(msg.attachments) ? msg.attachments : [];
     const embeds: Record<string, any>[] = Array.isArray(msg.embeds) ? msg.embeds : [];
-    const components: Record<string, any>[] = Array.isArray(msg.components) ? msg.components : [];
-
-    const componentText: string[] | undefined = msg.flags & IS_COMPONENTS_V2 ? [] : undefined;
-    const media = componentText ? [] : attachments.filter(a => {
+    const components = componentPreview(msg);
+    const componentText = components?.text.map(previewText);
+    const media = components ? [] : attachments.filter(a => {
         if (!a || a.spoiler || a.filename?.startsWith?.("SPOILER_")) return false;
         return a.content_type ? a.content_type.startsWith?.("image/") : /\.(png|jpe?g|gif|webp)$/i.test(a.filename ?? "");
     });
-    if (componentText) {
+    if (components) {
         const files = new Map(attachments.filter(a => a?.id).map(a => [a.id, a]));
-        const pending = components.slice(0, 40).reverse();
-        for (let remaining = 40; pending.length && remaining > 0; remaining--) {
-            const component = pending.pop();
-            if (!component || component.spoiler) continue;
-            if (component.type === 10) {
-                const text = previewText(component.content);
-                if (text) componentText.push(text);
-            } else if (component.type === 9 || component.type === 17) {
-                if (component.accessory?.type === 11) pending.push(component.accessory);
-                if (Array.isArray(component.components)) pending.push(...component.components.slice(0, remaining).reverse());
-            } else if (component.type === 11 || component.type === 12) {
-                const items = component.type === 11 ? [component] : component.items;
-                if (!Array.isArray(items)) continue;
-                for (const item of items.slice(0, 10)) {
-                    if (!item?.media || item.spoiler || item.media.spoiler) continue;
-                    const image = files.get(item.media.attachment_id) ?? item.media;
-                    if (image.spoiler || image.filename?.startsWith?.("SPOILER_")) continue;
-                    if (image.content_type?.startsWith?.("image/")) media.push(image);
-                }
-            }
+        for (const item of components.media) {
+            const image = files.get(item.attachment_id) ?? item;
+            if (image.spoiler || image.filename?.startsWith?.("SPOILER_")) continue;
+            if (image.content_type?.startsWith?.("image/")) media.push(image);
         }
     }
     const embedText: CachedLinkedMsg["embedText"] = [];
@@ -122,7 +104,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
         if (images.size === 10) break;
     }
 
-    const requiresRich = components.length > 0
+    const requiresRich = !!components || (Array.isArray(msg.components) && msg.components.length > 0)
         || attachments.some(a => !a?.content_type?.startsWith?.("image/"))
         || embeds.some(e => e?.type !== "image" && (e?.type !== "gifv" || TENOR_RE.test(String(e?.url ?? ""))));
 

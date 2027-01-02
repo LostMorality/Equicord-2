@@ -93,7 +93,44 @@ export function messageMarkdown(text: string, guildId: string | undefined, menti
     return blocks.length === 1 ? blocks[0] : { type: "stack", gap: 2, children: blocks };
 }
 
+const IS_COMPONENTS_V2 = 1 << 15;
+
+export function componentPreview(message: Record<string, any>) {
+    if (!(message.flags & IS_COMPONENTS_V2)) return;
+    const pending = Array.isArray(message.components) ? message.components.slice(0, 40).reverse() : [];
+    const text: string[] = [];
+    const media: Record<string, any>[] = [];
+    let spoiler = false;
+    for (let remaining = 40; pending.length && remaining > 0; remaining--) {
+        const component = pending.pop();
+        if (!component) continue;
+        if (component.spoiler) {
+            spoiler = true;
+            continue;
+        }
+        if (component.type === 10 && typeof component.content === "string" && component.content) {
+            text.push(component.content);
+        } else if (component.type === 9 || component.type === 17) {
+            if (component.accessory?.type === 11) pending.push(component.accessory);
+            if (Array.isArray(component.components)) pending.push(...component.components.slice(0, remaining).reverse());
+        } else if (component.type === 11 || component.type === 12) {
+            const items = component.type === 11 ? [component] : component.items;
+            if (!Array.isArray(items)) continue;
+            for (const item of items.slice(0, 10)) {
+                if (item?.spoiler || item?.media?.spoiler) spoiler = true;
+                else if (item?.media) media.push(item.media);
+            }
+        }
+    }
+    return { text, media, spoiler };
+}
+
 export function messagePreview(message: Record<string, any>): string {
+    const components = componentPreview(message);
+    if (components) {
+        const text = components.text.map(content => inlineReply({ ...message, content })).join("\n");
+        return text || (components.spoiler ? "[spoiler]" : "");
+    }
     const text = inlineReply(message);
     if (text) return text;
     const file = message.attachments?.[0];
