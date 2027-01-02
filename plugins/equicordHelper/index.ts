@@ -1,4 +1,4 @@
-import { addMessageAccessory, removeMessageAccessory } from "@api/MessageAccessories";
+import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory } from "@api/MessageAccessories";
 import { updateMessage } from "@api/MessageUpdater";
 import { isPluginEnabled, isPluginRequired, pluginRequiresRestart, plugins } from "@api/PluginManager";
 import { RestAPI } from "@api/RestAPI";
@@ -36,6 +36,27 @@ const settings = definePluginSettings({}).withPrivateSettings<{
 
 let clicked = false;
 let warnedUnofficial = false;
+const supportRoles = new Map<string, { helper?: boolean; rendered?: boolean; }>();
+
+function supportMember(id: string) {
+    const member = supportRoles.get(id) ?? {};
+    supportRoles.delete(id);
+    supportRoles.set(id, member);
+    if (supportRoles.size > 4096) supportRoles.delete(supportRoles.keys().next().value!);
+    return member;
+}
+
+function memberChanged(member: Record<string, any>, event: string) {
+    if (member.guild_id !== GUILD_ID) return;
+    const id = member.user?.id ?? member.user_id;
+    const removed = event === "GUILD_MEMBER_REMOVE";
+    if (!id || (!removed && !Array.isArray(member.roles))) return;
+    const helper = !removed && member.roles.includes(HELPER_ROLE_ID);
+    const current = supportMember(id);
+    if (current.helper === helper) return;
+    current.helper = helper;
+    if (current.rendered) refreshMessageAccessories();
+}
 
 function extractPluginLinks(msg: Record<string, any>): { name: string; url: string; description?: string; }[] {
     const found: { name: string; url: string; description?: string; }[] = [];
@@ -89,10 +110,15 @@ definePlugin({
             if (!isBot) {
                 if (guildId !== GUILD_ID) return null;
                 if (!startsWithEnable && !startsWithDisable && !msg.embeds?.length) return null;
-                const roles = msg.member?.roles ?? GuildStore.getGuild(guildId)?.members?.find(
-                    (member: { user?: { id: string; }; user_id?: string; }) => (member.user?.id ?? member.user_id) === authorId
-                )?.roles;
-                if (!Array.isArray(roles) || !roles.includes(HELPER_ROLE_ID)) return null;
+                const member = supportMember(authorId);
+                member.rendered = true;
+                if (member.helper === false) return null;
+                if (member.helper === undefined) {
+                    const roles = msg.member?.roles ?? GuildStore.getGuild(guildId)?.members?.find(
+                        (member: { user?: { id: string; }; user_id?: string; }) => (member.user?.id ?? member.user_id) === authorId
+                    )?.roles;
+                    if (!Array.isArray(roles) || !roles.includes(HELPER_ROLE_ID)) return null;
+                }
             }
 
             const nodes: Equicord.UiNode[] = [];
@@ -186,10 +212,17 @@ definePlugin({
 
     stop() {
         clicked = false;
+        supportRoles.clear();
         removeMessageAccessory("EquicordHelper");
     },
 
     gateway: {
+        GUILD_MEMBER_ADD: memberChanged,
+        GUILD_MEMBER_UPDATE: memberChanged,
+        GUILD_MEMBER_REMOVE: memberChanged,
+        GUILD_DELETE({ id }: { id: string; }) {
+            if (id === GUILD_ID) supportRoles.clear();
+        },
         "equicord:channel-select"({ channelId }: { channelId: string; }) {
             if (channelId !== VC_SUPPORT_CHANNEL_ID || clicked) return;
             const selfId = UserStore.getCurrentUser()?.id;
@@ -210,6 +243,7 @@ definePlugin({
             });
         },
         READY(data: { guilds?: { id?: string; }[]; }) {
+            supportRoles.clear();
             if (warnedUnofficial || settings.store.dismissedUnofficialGuildWarning) return;
             if (!GuildStore.getGuild(UNOFFICIAL_GUILD_ID) && !data?.guilds?.some(g => g?.id === UNOFFICIAL_GUILD_ID)) return;
             warnedUnofficial = true;

@@ -27689,6 +27689,49 @@ fn equicord_helper_does_not_reverse_a_completed_support_action() {
 }
 
 #[test]
+fn equicord_helper_rechecks_support_roles_after_member_changes() {
+    use crate::plugin_api::{extensions, message_accessories};
+
+    let mut rig = Rig::new();
+    crate::api::state::reset();
+    rig.builtin("EquicordHelper");
+    let guild = "1173279886065029291";
+    let roles = json!(["1509542478905213088"]);
+    let message = json!({
+        "id":"121","channel_id":"123","guild_id":guild,"author":{"id":"1"},
+        "member":{"roles":roles},"embeds":[{"url":"https://equicord.org/plugins/BetterActivities"}]
+    });
+    crate::api::state::ingest("MESSAGE_CREATE", &message.to_string());
+    let render = || message_accessories::resolve(123, 121, extensions::visible_for_slot("message_accessory"), || None);
+    for (event, current, expected) in [
+        ("GUILD_MEMBER_UPDATE", json!([]), false),
+        ("GUILD_MEMBER_UPDATE", roles.clone(), true),
+        ("GUILD_MEMBER_REMOVE", Value::Null, false),
+        ("GUILD_MEMBER_ADD", roles, true),
+    ] {
+        rig.after(
+            event,
+            &json!({"guild_id":guild,"user":{"id":"1"},"roles":current}).to_string(),
+        );
+        rig.after(
+            "GUILD_MEMBER_UPDATE",
+            r#"{"guild_id":"2","user":{"id":"1"},"roles":[]}"#,
+        );
+        render();
+        rig.pump();
+        assert_eq!(
+            render()
+                .iter()
+                .any(|row| row.entry.as_ref().is_some_and(|entry| entry.owner == "EquicordHelper")),
+            expected,
+            "{event}"
+        );
+    }
+    rig.disable("EquicordHelper");
+    crate::api::state::reset();
+}
+
+#[test]
 fn equicord_helper_only_offers_plugin_cards_from_support_members_or_equibot() {
     use crate::plugin_api::{extensions, message_accessories};
 
