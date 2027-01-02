@@ -32532,6 +32532,24 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
     rig.after("GUILD_MEMBER_UPDATE", member);
     rig.pump();
     assert_eq!(rig.storage(plugin)["result"][0], "0 of 4 drafts");
+    for (event, data, count) in [
+        (
+            "RELATIONSHIP_ADD",
+            r#"{"id":"7","type":1,"user":{"id":"7","username":"nobody","global_name":"New Name"}}"#,
+            "1 of 4 drafts",
+        ),
+        ("GUILD_MEMBER_ADD", member, "0 of 4 drafts"),
+        (
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"20","channel_id":"22","user_id":"7","member":{"user":{"id":"7","username":"nobody","global_name":"New Name"}}}"#,
+            "1 of 4 drafts",
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+        assert_eq!(rig.storage(plugin)["result"][0], count, "{event}");
+    }
     state::reset();
 }
 

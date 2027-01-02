@@ -124,7 +124,8 @@ function refreshDrafts() {
     modal.update({ body: buildBody() });
 }
 
-function refreshRecipient(id?: string) {
+function refreshRecipient(data: Record<string, any>) {
+    const id = data.author?.id ?? data.member?.user?.id ?? data.user?.id ?? data.id;
     if (!modal || !id || !recipientNames.has(id)) return;
     const user = UserStore.getUser(id);
     if (user && recipientNames.get(id) !== (user.global_name || user.username || id)) refreshDrafts();
@@ -199,15 +200,12 @@ definePlugin({
         READY: refreshDrafts,
         READY_SUPPLEMENTAL: refreshDrafts,
         USER_UPDATE: refreshDrafts,
-        MESSAGE_CREATE({ author }) {
-            refreshRecipient(author?.id);
-        },
-        GUILD_MEMBER_UPDATE({ user }) {
-            refreshRecipient(user?.id);
-        },
-        RELATIONSHIP_UPDATE({ id }) {
-            refreshRecipient(id);
-        },
+        MESSAGE_CREATE: refreshRecipient,
+        GUILD_MEMBER_ADD: refreshRecipient,
+        GUILD_MEMBER_UPDATE: refreshRecipient,
+        VOICE_STATE_UPDATE: refreshRecipient,
+        RELATIONSHIP_ADD: refreshRecipient,
+        RELATIONSHIP_UPDATE: refreshRecipient,
         GUILD_CREATE: refreshDrafts,
         GUILD_UPDATE: refreshDrafts,
         GUILD_DELETE: refreshDrafts,
