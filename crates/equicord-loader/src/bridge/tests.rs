@@ -8103,6 +8103,42 @@ fn gateway_rewriters_ilovespam_disable_cameras_show_song_name_and_no_nitro_upsel
 }
 
 #[test]
+fn keyword_notify_keeps_existing_mentions_on_partial_edits() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("KeywordNotify");
+    rig.after("READY", r#"{"user":{"id":"100"}}"#);
+    rig.ui_action("KeywordNotify", "keywords", "add", None);
+    rig.ui_action("KeywordNotify", "keywords", "regex:0", Some("phoenix"));
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"11","id":"1","content":"See <@300>","author":{"id":"200","username":"nobody"},"mentions":[{"id":"300","username":"other"}]}"#,
+    );
+    let mut edit = json!({"channel_id":"11","id":"1","embeds":[{"title":"phoenix"}]});
+    let Some(Verdict::Replace(out)) = rig.before("MESSAGE_UPDATE", &edit.to_string()) else {
+        panic!("expected a keyword mention");
+    };
+    let patch: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(patch["mentions"], json!([{"id":"300","username":"other"},{"id":"100"}]));
+    assert!(patch.get("content").is_none());
+    assert_eq!(
+        rig.storage("KeywordNotify")["keywordLog"][0]["content"],
+        "See <@300>\nphoenix"
+    );
+    edit["mentions"] = json!([]);
+    let Some(Verdict::Replace(out)) = rig.before("MESSAGE_UPDATE", &edit.to_string()) else {
+        panic!("expected a keyword mention after clearing mentions");
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["mentions"],
+        json!([{"id":"100"}])
+    );
+    rig.disable("KeywordNotify");
+    state::reset();
+}
+
+#[test]
 fn keyword_notify_matches_entries_injects_mention_and_manages_ui() {
     let mut rig = Rig::new();
     static JUMP: Mutex<Value> = Mutex::new(Value::Null);
