@@ -28,8 +28,8 @@ function recordMember(guildId: string, m: Record<string, any>): void {
     });
 }
 
-function recordVoiceMember(guildId: string, voice: Record<string, any>): void {
-    if (voice?.member) recordMember(guildId, { user_id: voice.user_id, ...voice.member });
+function recordNestedMember(guildId: string, entry: Record<string, any>): void {
+    if (entry?.member) recordMember(guildId, { user_id: entry.user_id, ...entry.member });
 }
 
 function recordGuild(g: Record<string, any>): void {
@@ -47,7 +47,7 @@ function recordGuild(g: Record<string, any>): void {
         guildRoles.set(g.id, map);
     }
     if (Array.isArray(g.voice_states)) {
-        for (const voice of g.voice_states) recordVoiceMember(g.id, voice);
+        for (const voice of g.voice_states) recordNestedMember(g.id, voice);
     }
     if (Array.isArray(g.members)) {
         for (const m of g.members) recordMember(g.id, m);
@@ -238,7 +238,7 @@ definePlugin({
             recordGuild({ id: data?.guild_id, members: data?.updated_members, voice_states: data?.updated_voice_states });
         },
         VOICE_STATE_UPDATE(voice: Record<string, any>) {
-            if (typeof voice?.guild_id === "string") recordVoiceMember(voice.guild_id, voice);
+            if (typeof voice?.guild_id === "string") recordNestedMember(voice.guild_id, voice);
         },
         GUILD_CREATE(g: Record<string, any>) {
             recordGuild(g);
@@ -317,14 +317,12 @@ definePlugin({
                 recordMember(msg.guild_id, { ...msg.member, user: msg.author });
             }
         },
-        MESSAGE_REACTION_ADD({ guild_id, member }) {
-            if (guild_id && member) recordMember(guild_id, member);
+        MESSAGE_REACTION_ADD(data) {
+            if (data.guild_id) recordNestedMember(data.guild_id, data);
         },
         THREAD_MEMBERS_UPDATE({ guild_id, added_members }) {
             if (!guild_id || !Array.isArray(added_members)) return;
-            for (const entry of added_members) {
-                if (entry?.member) recordMember(guild_id, entry.member);
-            }
+            for (const entry of added_members) recordNestedMember(guild_id, entry);
         },
     },
 

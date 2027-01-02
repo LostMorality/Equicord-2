@@ -13204,7 +13204,11 @@ fn in_role_lists_each_known_role_mentioned_in_a_message_once() {
     );
     rig.after(
         "THREAD_MEMBERS_UPDATE",
-        r#"{"guild_id":"10","added_members":[{"member":{"user":{"id":"79","username":"Ivy"},"roles":["40"]}}]}"#,
+        r#"{"guild_id":"10","added_members":[{"member":{"user":{"id":"79","username":"Ivy"},"roles":["40"]}},{"user_id":"1","member":{"nick":"Thread","roles":["40"]}}]}"#,
+    );
+    rig.after(
+        "MESSAGE_REACTION_ADD",
+        r#"{"guild_id":"10","user_id":"2","member":{"nick":"Reaction","roles":["40"]}}"#,
     );
     rig.click(
         "context_menu",
@@ -13218,7 +13222,9 @@ fn in_role_lists_each_known_role_mentioned_in_a_message_once() {
         json!([
             {"type":"user_mention","userId":"77","name":"Mia"},
             {"type":"user_mention","userId":"78","name":"Leo"},
-            {"type":"user_mention","userId":"79","name":"Ivy"}
+            {"type":"user_mention","userId":"79","name":"Ivy"},
+            {"type":"user_mention","userId":"1","name":"Thread"},
+            {"type":"user_mention","userId":"2","name":"Reaction"}
         ])
     );
     rig.after("GUILD_UPDATE", r#"{"id":"10","roles":[{"id":"40","name":"Staff"}]}"#);
