@@ -29541,6 +29541,20 @@ fn reply_timestamp_uses_the_original_message_and_skips_deleted_targets() {
             assert_eq!(nodes[0].meta["node"]["text"], time);
         }
     }
+    for (event, data) in [
+        ("MESSAGE_DELETE", r#"{"channel_id":"24","id":"90"}"#),
+        ("MESSAGE_DELETE_BULK", r#"{"channel_id":"23","ids":["89","90"]}"#),
+    ] {
+        crate::api::state::ingest(event, data);
+        rig.after(event, data);
+        for id in [91, 92] {
+            let slot = "message_decoration";
+            message_accessories::resolve_nodes(slot, 23, id, extensions::visible_for_slot(slot));
+            rig.pump();
+            let nodes = message_accessories::resolve_nodes(slot, 23, id, extensions::visible_for_slot(slot));
+            assert_eq!(nodes.is_empty(), event == "MESSAGE_DELETE_BULK", "{event} reply {id}");
+        }
+    }
     crate::api::state::reset();
 }
 

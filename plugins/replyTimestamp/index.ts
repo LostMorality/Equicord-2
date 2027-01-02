@@ -1,6 +1,20 @@
+import { refreshMessageDecorations } from "@api/MessageDecorations";
 import { MessageStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import definePlugin from "@utils/types";
+
+const originals = new Map<string, "loaded" | "deleted">();
+
+function deleted(channel: string, ids: string[]) {
+    let changed = false;
+    for (const id of ids) {
+        const key = channel + ":" + id;
+        if (originals.get(key) !== "loaded") continue;
+        originals.set(key, "deleted");
+        changed = true;
+    }
+    if (changed) refreshMessageDecorations();
+}
 
 function localDate(timestamp: unknown) {
     if (typeof timestamp !== "string") return;
@@ -15,6 +29,16 @@ definePlugin({
     authors: [Devs.Kyuuhachi],
     isVencord: true,
 
+    gateway: {
+        READY() { originals.clear(); },
+        MESSAGE_DELETE({ channel_id, id }) { deleted(channel_id, [id]); },
+        MESSAGE_DELETE_BULK({ channel_id, ids }) {
+            if (Array.isArray(ids)) deleted(channel_id, ids);
+        },
+    },
+
+    stop() { originals.clear(); },
+
     renderMessageDecoration({ message }) {
         const ref = message.message_reference;
         if (message.referenced_message === null || ref?.type === 1) return null;
@@ -24,6 +48,13 @@ definePlugin({
         if (!original || original.deleted) return null;
         const target = localDate(original.timestamp);
         if (!target) return null;
+        const id = ref?.message_id ?? original.id;
+        if (channel && id) {
+            const key = channel + ":" + id;
+            if (originals.get(key) === "deleted") return null;
+            originals.set(key, "loaded");
+            if (originals.size > 1000) originals.delete(originals.keys().next().value!);
+        }
         const base = localDate(message.timestamp);
         const sameDay = base && base.toDateString() === target.toDateString();
         const time = [target.getHours(), target.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
