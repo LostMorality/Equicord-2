@@ -6800,6 +6800,31 @@ fn no_blocked_messages_migrates_the_notification_preference() {
 }
 
 #[test]
+fn no_blocked_messages_checks_cached_reply_and_interaction_data_on_edits() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    let replies = "plugins.NoBlockedMessages.hideBlockedUserReplies";
+    settings_model::set(replies, true);
+    rig.builtin("NoBlockedMessages");
+    rig.after("READY", r#"{"relationships":[{"id":"1","type":2}]}"#);
+    for (id, field, value) in [
+        ("100", "referenced_message", json!({"author":{"id":"1"}})),
+        ("101", "interaction_metadata", json!({"user":{"id":"1"}})),
+    ] {
+        let mut message = json!({"id":id,"channel_id":"10","author":{"id":"848339671629299742"}});
+        message[field] = value;
+        state::ingest("MESSAGE_CREATE", &message.to_string());
+        let edit = json!({"id":id,"channel_id":"10","content":"edited"}).to_string();
+        assert!(matches!(rig.before("MESSAGE_UPDATE", &edit), Some(Verdict::Drop)));
+    }
+    let cleared = r#"{"id":"101","channel_id":"10","interaction_metadata":null}"#;
+    assert!(matches!(rig.before("MESSAGE_UPDATE", cleared), Some(Verdict::Pass)));
+    settings_model::remove(replies);
+    state::reset();
+}
+
+#[test]
 fn no_blocked_messages_filters_blocked_ignored_replies_and_overrides() {
     let mut rig = Rig::new();
     settings_model::set("plugins.NoBlockedMessages.alsoHideIgnoredUsers", true);

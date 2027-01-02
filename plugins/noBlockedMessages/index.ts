@@ -252,7 +252,8 @@ definePlugin({
         MESSAGE_UPDATE(data: Record<string, any>) {
             if (!data) return;
             if (data.author?.id) cacheMessageAuthor(data.id, data.author.id);
-            if (shouldHideMessage(data, false)) return false;
+            const cached = data.channel_id && data.id && MessageStore.getMessage(data.channel_id, data.id);
+            if (shouldHideMessage(cached ? { ...cached, ...data } : data, false)) return false;
         },
     },
 });
