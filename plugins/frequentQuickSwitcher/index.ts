@@ -116,8 +116,13 @@ function openFrequentSwitcher(): void {
                 query = value ?? "";
                 modal.update({ body: buildBody() });
             } else if (tags && action.startsWith("dm:")) {
+                const id = action.slice(3);
+                if (!queryTaggedUsers(tags, query).some(item => item.userId === id)) {
+                    modal.update({ body: buildBody() });
+                    return;
+                }
                 closePicker();
-                void openDmForUser(action.slice(3));
+                void openDmForUser(id);
             } else if (action.startsWith("open:")) {
                 const id = action.slice(5);
                 const ch = ChannelStore.getChannel(id);

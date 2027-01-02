@@ -13391,11 +13391,11 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
                     {tagName:"Gamers", userIds:["5"]}]) : {}},
             stores: {...equicord.stores,
                 friends: () => [{id:"1"},{id:"4"},{id:"5"}],
-                channels: () => [{id:"12",type:1,recipients:[],recipient_ids:["2"]},{id:"13",type:3,recipients:["3"]}],
+                channels: () => equicord.storage.get("removed") ? [] : [{id:"12",type:1,recipients:[],recipient_ids:["2"]},{id:"13",type:3,recipients:["3"]}],
                 user: id => ({username:"User " + id}),
                 frecency: () => ({})
             },
-            RestAPI: {post: async () => {throw new Error("unexpected DM creation");}},
+            RestAPI: {post: async () => {equicord.storage.set("requested", true); throw new Error("unexpected DM creation");}},
             native: {...equicord.native, openChannel: id => equicord.storage.set("opened",id)},
             ui: {...equicord.ui, modals:{...equicord.ui.modals, open(opts) {
                 Promise.resolve().then(() => opts.onAction("query", "friends &game &TEAM &gam"));
@@ -13403,8 +13403,9 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
                     equicord.storage.set("closed", (equicord.storage.get("closed") ?? 0) + 1);
                 },update({body}) {
                     const rows = body.children[1].children.map(row => row.action);
-                    if (!rows.includes("dm:2")) return;
                     equicord.storage.set("results",rows);
+                    if (!rows.includes("dm:2")) return;
+                    if (equicord.storage.get("closed") === 2) equicord.storage.set("removed", true);
                     opts.onAction("dm:2");
                 }};
             }}}
@@ -13419,6 +13420,12 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
     assert_eq!(saved["opened"], "12");
     rig.click("header_bar", plugin, plugin, json!({}));
     assert_eq!(rig.storage(plugin)["closed"], 2);
+    rig.click("header_bar", plugin, plugin, json!({}));
+    rig.pump();
+    let saved = rig.storage(plugin);
+    assert!(saved["requested"].is_null());
+    assert_eq!(saved["closed"], 2);
+    assert_eq!(saved["results"], json!(["dm:1", "dm:4"]));
 }
 
 #[test]
