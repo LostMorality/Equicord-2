@@ -20152,9 +20152,17 @@ fn whos_watching_uses_avatar_changes_from_the_stream_guild_only() {
         state::ingest("GUILD_MEMBER_UPDATE", &data);
         rig.after("GUILD_MEMBER_UPDATE", &data);
     }
+    let rename = r#"{"guild_id":"20","user":{"id":"1","username":"nobody","global_name":"Renamed"},"avatar":"other"}"#;
+    state::ingest("GUILD_MEMBER_UPDATE", rename);
+    rig.after("GUILD_MEMBER_UPDATE", rename);
+    let entry = crate::plugin_api::extensions::visible_for_slot("user_area")
+        .into_iter()
+        .find(|e| e.owner == "WhosWatching")
+        .unwrap();
     rig.click("user_area", "WhosWatching", "stream-viewers", json!({}));
     let list = OPENED.lock().unwrap().last().cloned().unwrap();
     rig.disable("WhosWatching");
+    assert_eq!(entry.meta["tooltip"], "Spectators (1)\nRenamed");
     state::reset();
     assert_eq!(
         list["children"][1]["children"][0]["src"],

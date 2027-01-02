@@ -126,12 +126,12 @@ function update({ stream_key, viewer_ids }: Stream) {
 }
 
 function memberChanged(member: Record<string, any>, event: string) {
-    if (!streamKey.startsWith(`guild:${member.guild_id}:`)) return;
     const id = member.user?.id ?? member.user_id;
     if (!viewers.includes(id)) return;
-    if (event === "GUILD_MEMBER_REMOVE") avatarChanges.set(id, null);
-    else if (member.avatar === null || typeof member.avatar === "string") avatarChanges.set(id, member.avatar);
-    else return;
+    if (streamKey.startsWith(`guild:${member.guild_id}:`)) {
+        if (event === "GUILD_MEMBER_REMOVE") avatarChanges.set(id, null);
+        else if (member.avatar === null || typeof member.avatar === "string") avatarChanges.set(id, member.avatar);
+    }
     refresh();
 }
 
