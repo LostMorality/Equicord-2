@@ -5,7 +5,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import { openModal } from "@utils/modal";
-import { timeoutEvents } from "@utils/timeoutEvents";
+import { memberEvents } from "@utils/memberEvents";
 import definePlugin, { OptionType } from "@utils/types";
 
 const badges = new Map<string, () => void>();
@@ -181,6 +181,6 @@ definePlugin({
             for (const key of timeouts.keys()) if (key.startsWith(id + ":")) timeouts.delete(key);
             scheduleExpiry();
         },
-        ...timeoutEvents(updateMembers),
+        ...memberEvents(updateMembers),
     },
 });

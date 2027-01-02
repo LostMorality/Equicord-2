@@ -2,7 +2,7 @@ import { refreshMessageDecorations } from "@api/MessageDecorations";
 import { definePluginSettings } from "@api/Settings";
 import { GuildStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
-import { timeoutEvents } from "@utils/timeoutEvents";
+import { memberEvents } from "@utils/memberEvents";
 import definePlugin, { OptionType } from "@utils/types";
 
 const DisplayStyle = {
@@ -111,7 +111,7 @@ definePlugin({
     },
 
     gateway: {
-        ...timeoutEvents((guildId, members) => {
+        ...memberEvents((guildId, members) => {
             for (const member of members) recordMember(guildId, member);
         }),
         READY({ guilds, merged_members }) {

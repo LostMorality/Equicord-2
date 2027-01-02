@@ -910,6 +910,16 @@ fn support_helper_buttons_require_a_helper_request_and_send_permission() {
         "GUILD_MEMBER_UPDATE",
         &json!({"guild_id":guild,"user":{"id":"22"},"roles":[helper]}).to_string(),
     );
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        &json!({"guild_id":guild,"updated_members":[{"user_id":"22","roles":[]}]}).to_string(),
+    );
+    click(&mut rig, "102", "plugins");
+    assert!(rest.lock().unwrap().is_empty());
+    rig.after(
+        "GUILD_MEMBERS_CHUNK",
+        &json!({"guild_id":guild,"members":[{"user":{"id":"22"},"roles":[helper]}]}).to_string(),
+    );
     click(&mut rig, "101", "debug");
     click(&mut rig, "102", "plugins");
     let mut calls = rest.lock().unwrap().clone();
@@ -28860,16 +28870,49 @@ fn equicord_helper_rechecks_support_roles_after_member_changes() {
     });
     crate::api::state::ingest("MESSAGE_CREATE", &message.to_string());
     let render = || message_accessories::resolve(123, 121, extensions::visible_for_slot("message_accessory"), || None);
-    for (event, current, expected) in [
-        ("GUILD_MEMBER_UPDATE", json!([]), false),
-        ("GUILD_MEMBER_UPDATE", roles.clone(), true),
-        ("GUILD_MEMBER_REMOVE", Value::Null, false),
-        ("GUILD_MEMBER_ADD", roles, true),
+    let helper = json!({"guild_id":guild,"user":{"id":"1"},"roles":roles});
+    let regular = json!({"guild_id":guild,"user_id":"1","roles":[]});
+    for (event, data, expected) in [
+        ("GUILD_MEMBER_UPDATE", regular.clone(), false),
+        ("GUILD_MEMBER_UPDATE", helper.clone(), true),
+        (
+            "GUILD_MEMBER_REMOVE",
+            json!({"guild_id":guild,"user":{"id":"1"}}),
+            false,
+        ),
+        ("GUILD_MEMBER_ADD", helper.clone(), true),
+        (
+            "PASSIVE_UPDATE_V1",
+            json!({"guild_id":guild,"members":[regular]}),
+            false,
+        ),
+        (
+            "PASSIVE_UPDATE_V2",
+            json!({"guild_id":guild,"updated_voice_states":[{"user_id":"1","member":{"roles":roles}}]}),
+            true,
+        ),
+        (
+            "GUILD_MEMBERS_CHUNK",
+            json!({"guild_id":guild,"members":[regular]}),
+            false,
+        ),
+        (
+            "READY_SUPPLEMENTAL",
+            json!({"guilds":[{"id":"2"},{"id":guild}],"merged_members":[[regular],[helper]]}),
+            true,
+        ),
+        (
+            "VOICE_STATE_UPDATE",
+            json!({"guild_id":guild,"user_id":"1","member":{"roles":[]}}),
+            false,
+        ),
+        (
+            "GUILD_MEMBER_LIST_UPDATE",
+            json!({"guild_id":guild,"ops":[{"items":[{"member":helper}]}]}),
+            true,
+        ),
     ] {
-        rig.after(
-            event,
-            &json!({"guild_id":guild,"user":{"id":"1"},"roles":current}).to_string(),
-        );
+        rig.after(event, &data.to_string());
         rig.after(
             "GUILD_MEMBER_UPDATE",
             r#"{"guild_id":"2","user":{"id":"1"},"roles":[]}"#,

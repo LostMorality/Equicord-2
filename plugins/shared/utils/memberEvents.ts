@@ -1,6 +1,6 @@
 type Member = Record<string, any>;
 
-export function timeoutEvents(update: (guildId: string, members: Member[]) => void): Record<string, Equicord.Listener> {
+export function memberEvents(update: (guildId: string, members: Member[]) => void): Record<string, Equicord.Listener> {
     function batch(guildId: string, members?: Member[], voices?: Member[]) {
         if (!guildId) return;
         const rows: Member[] = [];
@@ -38,7 +38,7 @@ export function timeoutEvents(update: (guildId: string, members: Member[]) => vo
         GUILD_MEMBER_ADD: memberChanged,
         GUILD_MEMBER_UPDATE: memberChanged,
         GUILD_MEMBER_REMOVE(member) {
-            memberChanged({ ...member, communication_disabled_until: null });
+            memberChanged({ ...member, roles: [], communication_disabled_until: null });
         },
         GUILD_MEMBERS_CHUNK({ guild_id, members }) {
             if (guild_id && Array.isArray(members)) update(guild_id, members);
