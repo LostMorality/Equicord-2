@@ -23,6 +23,7 @@ function refreshPicker() {
 }
 
 function saveTags(): void {
+    refreshPicker();
     void DataStore.set(STORE_KEY, JSON.stringify(Object.entries(tagsMap).map(([tagName, userIds]) => ({ tagName, userIds }))));
 }
 
@@ -296,6 +297,7 @@ definePlugin({
         },
     },
     gateway: {
+        READY_SUPPLEMENTAL: refreshPicker,
         RELATIONSHIP_ADD: refreshPicker,
         RELATIONSHIP_UPDATE: refreshPicker,
         RELATIONSHIP_REMOVE: refreshPicker,

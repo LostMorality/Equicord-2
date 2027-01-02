@@ -22647,6 +22647,14 @@ fn friend_tags_search_combines_tags_and_limits_results_to_friends_and_dms() {
         let rows = rig.storage(plugin)["rows"].to_string();
         assert!(!rows.contains(action) && rows.contains("dm:301"), "{rows}");
     }
+    let late = r#"{"lazy_private_channels":[{"id":"402","type":1,"recipient_ids":["300"]}]}"#;
+    crate::api::state::ingest("READY_SUPPLEMENTAL", late);
+    rig.after("READY_SUPPLEMENTAL", late);
+    rig.pump();
+    assert!(rig.storage(plugin)["rows"].to_string().contains("dm:300"));
+    rig.ui_action(plugin, "tagConfiguration", "remove-user:team:300", None);
+    rig.pump();
+    assert!(!rig.storage(plugin)["rows"].to_string().contains("dm:300"));
     assert!(rest.lock().unwrap().is_empty());
 }
 
