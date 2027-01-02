@@ -30240,6 +30240,9 @@ fn sort_friends_orders_pending_requests_and_dates_profiles() {
             .contains("2024")
     );
     assert!(test_sections(friend, false).is_empty());
+    let section = &test_sections(pending, false)[0].2;
+    let tooltip = section["tooltip"].as_str().unwrap_or_default();
+    assert!(tooltip.contains("2024") && tooltip.contains(':'), "{section}");
     settings_model::set(key, false);
     state::ingest("RELATIONSHIP_REMOVE", r#"{"id":"4"}"#);
     rig.after("RELATIONSHIP_REMOVE", r#"{"id":"4"}"#);

@@ -108,8 +108,14 @@ definePlugin({
         render({ userId }) {
             if (!settings.store.showDates) return null;
             const rel = RelationshipStore.getRelationship(userId);
-            if (!rel || !isPending(rel) || !requestTime(rel)) return null;
-            return { type: "text", text: "Friend request: " + requestLabel(rel), size: 12, color: "muted" };
+            if (!rel || !isPending(rel)) return null;
+            const time = requestTime(rel);
+            if (!time || !Number.isFinite(new Date(time).getTime())) return null;
+            const date = new Date(time).toLocaleString();
+            return {
+                type: "text", text: "Friend request: " + requestLabel(rel), size: 12, color: "muted",
+                tooltip: parseSince(rel.since) === null ? "First seen " + date : date,
+            };
         },
     },
 
