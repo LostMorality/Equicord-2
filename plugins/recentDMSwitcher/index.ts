@@ -160,7 +160,7 @@ function stepCycle(direction: 1 | -1 | 0) {
         const userId = typeof recipient === "string" ? recipient : recipient?.id;
         const url = settings.store.overlayShowAvatars && (channel?.type === 3
             ? channel.icon && `https://cdn.discordapp.com/channel-icons/${id}/${channel.icon}.png?size=128`
-            : userId && avatarUrlFor(userId, recipient).url);
+            : userId && avatarUrlFor(userId, UserStore.getUser(userId) ?? recipient).url);
         if (url) items.push({
             x: x + size / 4, y: y + size / 8, size: size / 2,
             sprite: { url, columns: 1, rows: 1, column: 0, row: 0 },
@@ -223,7 +223,7 @@ function getDisplayName(id: string): string {
         return friendNick ?? user?.global_name ?? user?.username ?? "DM";
     }
 
-    if (ch.type === 3) return ch.name ?? "Group DM";
+    if (ch.type === 3) return ch.name || "Group DM";
 
     return ch.name ?? "Channel";
 }

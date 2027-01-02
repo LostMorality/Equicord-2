@@ -42248,9 +42248,11 @@ fn recent_dm_switcher_pages_in_reverse_and_respects_toast_duration() {
             code,
             r#"
         })({...equicord,
-            stores: {...equicord.stores, activeChannelId: () => "1", channel: id => id === "2"
-                ? {id, type:1, recipients:[{id:"8388608",username:"Test"}]}
-                : {id, name:"Group " + id, type:3}},
+            stores: {...equicord.stores, activeChannelId: () => "1",
+                user: id => ({id, username:"nobody", avatar:null}),
+                channel: id => id === "2"
+                    ? {id, type:1, recipients:[{id:"8388608",username:"Test",avatar:"old"}]}
+                    : {id, name:id === "1" ? "" : "Group " + id, type:3}},
             native: {...equicord.native, getDebugInfo: () => ({os:"macos"}),
                 openChannel: id => equicord.storage.set("opened",id)},
             notifications: {...equicord.notifications, show: data => equicord.storage.set("notice",data)},
@@ -42279,6 +42281,13 @@ fn recent_dm_switcher_pages_in_reverse_and_respects_toast_duration() {
     rig.after("equicord:channel-select", r#"{"channelId":"4","guildId":null}"#);
     rig.after("CHANNEL_DELETE", r#"{"id":"3"}"#);
     let frame = rig.storage("RecentDMSwitcher");
+    assert!(
+        frame["frame"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["text"] == "Group DM")
+    );
     assert!(
         frame["frame"]
             .as_array()
