@@ -44542,7 +44542,7 @@ fn time_mention_replaces_only_the_selected_expression_in_an_unchanged_draft() {
             code,
             r#"
             })((() => {
-                let draft = "meet @time 5m  ";
+                let draft = "meet @time 5m or @time 2m 5s later  ";
                 let count = 0;
                 let writes = 0;
                 return {
@@ -44556,9 +44556,10 @@ fn time_mention_replaces_only_the_selected_expression_in_an_unchanged_draft() {
                             ...equicord.ui.modals,
                             open(options) {
                                 Promise.resolve().then(() => {
-                                    options.onAction("format:F");
+                                    const first = options.body.children[1].action;
+                                    equicord.storage.set("first", first);
                                     if (++count === 2) draft = "new draft";
-                                    options.onAction("insert");
+                                    options.onAction(options.body.children.find(row => row.action?.endsWith(":F>")).action);
                                     equicord.storage.set("opens", count);
                                 });
                                 return { native: true, update() {}, close() {} };
@@ -44578,7 +44579,11 @@ fn time_mention_replaces_only_the_selected_expression_in_an_unchanged_draft() {
         let state = rig.storage("BetterTimeMention");
         assert_eq!(state["opens"], count);
         let draft = state["draft"].as_str().unwrap();
-        assert!(draft.starts_with("meet <t:") && draft.ends_with(":F>  "), "{draft}");
+        assert!(state["first"].as_str().unwrap().ends_with(":S>"));
+        assert!(
+            draft.starts_with("meet @time 5m or <t:") && draft.ends_with(":F> later  "),
+            "{draft}"
+        );
     }
     rig.disable("BetterTimeMention");
 }
