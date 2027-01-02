@@ -4,6 +4,7 @@ import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, MessageStore, PermissionStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { Devs, EquicordDevs, PermissionsBits } from "@utils/constants";
+import { messagePreview } from "@utils/inlineMarkdown";
 import { openChannel, openExternal, showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -52,12 +53,14 @@ const cleanups: (() => void)[] = [];
 const openPopoutChannelIds = new Set<string>();
 let running = false;
 let activeChannelId = "";
+let activeGuildId: string | undefined;
+let activeRecipientId: string | undefined;
 let previousChannelId = "";
 type Message = Record<string, any>;
 type Change = (messages: Message[]) => Message[];
 let sidebarMessages: Message[] = [];
 let pending: Change[] | undefined;
-let loadedChannel: Record<string, any> | undefined;
+let restoredChannel: Record<string, any> | undefined;
 
 function canOpenChannel(channelId: string): boolean {
     const ch = ChannelStore.getChannel(channelId);
@@ -114,26 +117,8 @@ async function resolveDmChannelId(userId: string): Promise<string | null> {
     }
 }
 
-function getChannelTitle(channelId: string): string {
-    const channel = ChannelStore.getChannel(channelId) ?? (loadedChannel?.id === channelId ? loadedChannel : undefined);
-    if (!channel) return "Chat";
-    if (channel.type === 1 || channel.type === 3) {
-        if (channel.name) return String(channel.name);
-        const recipients: any[] = Array.isArray(channel.recipients) ? channel.recipients : [];
-        const firstId = String(recipients[0]?.id ?? channel.recipient_ids?.[0] ?? "");
-        if (firstId) {
-            const rel = RelationshipStore.getRelationship(firstId);
-            const user = UserStore.getUser(firstId) ?? recipients[0];
-            return rel?.nickname || user?.global_name || user?.username || "DM";
-        }
-        return "DM";
-    }
-    return String(channel.name || "Chat");
-}
-
-function panel(): Equicord.UiNode | null {
+function panel(name: string, recipientName?: string): Equicord.UiNode | null {
     if (!activeChannelId) return null;
-    const name = getChannelTitle(activeChannelId);
     const isPopout = openPopoutChannelIds.has(activeChannelId);
     const controls: Equicord.UiNode[] = [
         {
@@ -176,7 +161,9 @@ function panel(): Equicord.UiNode | null {
                     children: [
                         {
                             type: "text" as const, flexGrow: 1,
-                            text: `${message.author?.global_name || message.author?.username || "Unknown"}: ${String(message.content || "[Attachment]").slice(0, 160)}`,
+                            text: `${(activeRecipientId && message.author?.id === activeRecipientId && recipientName)
+                                || message.author?.global_name || message.author?.username || "Unknown"}: `
+                                + (messagePreview(message) || "No text").slice(0, 160),
                         },
                         {
                             type: "button" as const, label: "", id: `jump-${message.id}`, action: `jump:${message.id}`,
@@ -192,12 +179,21 @@ function panel(): Equicord.UiNode | null {
 
 function renderPanel() {
     const active = Boolean(activeChannelId);
+    const channel = active ? ChannelStore.getChannel(activeChannelId) ?? restoredChannel : undefined;
+    activeGuildId = channel?.guild_id ?? undefined;
+    const dm = channel?.type === 1 || channel?.type === 3;
+    const recipient = dm ? channel.recipients?.[0] : undefined;
+    const id = dm ? recipient?.id ?? channel.recipient_ids?.[0] : undefined;
+    activeRecipientId = channel?.type === 1 ? id : undefined;
+    const user = (id && UserStore.getUser(id)) || recipient;
+    const recipientName = (id && RelationshipStore.getRelationship(id)?.nickname) || user?.global_name || user?.username;
+    const name = channel?.name || recipientName || (dm ? "DM" : "Chat");
     updateHeaderBarButton(BUTTON_ID, {
         icon: active ? "icons/PanelClosed.svg" : "icons/PanelOpen.svg",
-        tooltip: active ? `Sidebar Chat: ${getChannelTitle(activeChannelId)}` : "Open Sidebar Chat",
+        tooltip: active ? `Sidebar Chat: ${name}` : "Open Sidebar Chat",
         active,
         color: active ? "brand" : "default",
-        popout: panel(),
+        popout: panel(name, recipientName),
     });
 }
 
@@ -207,29 +203,20 @@ function changeMessages(change: Change) {
     renderPanel();
 }
 
-async function loadChannel(channelId: string) {
-    try {
-        const { body } = await RestAPI.get<Record<string, any>>({ url: `/channels/${channelId}` });
-        if (!running || activeChannelId !== channelId || body?.id !== channelId) return;
-        loadedChannel = body;
-        renderPanel();
-    } catch {
-        return;
-    }
-}
-
 async function openSidebar(channelId: string) {
     if (!running || !canOpenChannel(channelId)) return;
-    const changes: Change[] = [];
-    pending = changes;
+    restoredChannel = undefined;
+    pending = undefined;
     if (activeChannelId && activeChannelId !== channelId) {
         previousChannelId = activeChannelId;
     }
     activeChannelId = channelId;
     if (settings.store.persistSidebar) settings.store.sidebarChannelId = channelId;
-    sidebarMessages = MessageStore.getMessages(channelId, 8).slice().reverse();
+    sidebarMessages = MessageStore.getMessages(channelId, 8);
     renderPanel();
-    if (!ChannelStore.getChannel(channelId)) void loadChannel(channelId);
+    if (sidebarMessages.length === 8) return;
+    const changes: Change[] = [];
+    pending = changes;
     try {
         const response = await RestAPI.get<Message[]>({ url: `/channels/${channelId}/messages`, query: { limit: 8 } });
         if (pending !== changes || !Array.isArray(response.body)) return;
@@ -243,9 +230,20 @@ async function openSidebar(channelId: string) {
     }
 }
 
-function restoreSidebar() {
+async function restoreSidebar() {
     const { persistSidebar, sidebarChannelId } = settings.store;
-    if (persistSidebar && sidebarChannelId && UserStore.getCurrentUser()) void openSidebar(sidebarChannelId);
+    const account = UserStore.getCurrentUser()?.id;
+    if (!persistSidebar || !sidebarChannelId || !account) return;
+    void openSidebar(sidebarChannelId);
+    if (ChannelStore.getChannel(sidebarChannelId)) return;
+    try {
+        const { body } = await RestAPI.get({ url: `/channels/${sidebarChannelId}` });
+        if (!running || activeChannelId !== sidebarChannelId || body?.id !== sidebarChannelId || UserStore.getCurrentUser()?.id !== account) return;
+        restoredChannel = body;
+        renderPanel();
+    } catch {
+        return;
+    }
 }
 
 async function openSidebarForUser(userId: string) {
@@ -295,6 +293,22 @@ function closeSidebar() {
     settings.store.sidebarChannelId = "";
     sidebarMessages = [];
     renderPanel();
+}
+
+function refreshChannel(channel: { id?: string; }) {
+    if (activeChannelId && channel.id === activeChannelId) renderPanel();
+}
+
+function refreshRecipient(user?: { id?: string; }) {
+    if (activeRecipientId && user?.id === activeRecipientId) renderPanel();
+}
+
+function removeChannel(channel: { id?: string; }) {
+    const id = String(channel?.id ?? "");
+    if (!id) return;
+    if (openPopoutChannelIds.delete(id)) syncPersistedPopoutWindows();
+    if (id === activeChannelId) closeSidebar();
+    if (id === previousChannelId) previousChannelId = "";
 }
 
 definePlugin({
@@ -352,13 +366,13 @@ definePlugin({
                     if (action?.startsWith("jump:")) {
                         const messageId = action.slice(5);
                         if (activeChannelId && sidebarMessages.some(m => m.id === messageId)) {
-                            openChannel?.(activeChannelId, ChannelStore.getChannel(activeChannelId)?.guild_id ?? null, messageId);
+                            openChannel?.(activeChannelId, activeGuildId ?? null, messageId);
                         }
                     } else if (action === "close") closeSidebar();
                     else if (action === "switch") {
                         const main = SelectedChannelStore.getChannelId() ?? channelId;
                         if (!activeChannelId || !main || main === activeChannelId || !canOpenChannel(main)) return;
-                        if (openChannel?.(activeChannelId, ChannelStore.getChannel(activeChannelId)?.guild_id ?? null)) {
+                        if (openChannel?.(activeChannelId, activeGuildId ?? null)) {
                             void openSidebar(main);
                         }
                     } else if ((action === "popout" || action === "open") && activeChannelId) {
@@ -373,7 +387,7 @@ definePlugin({
                 },
             }),
         );
-        restoreSidebar();
+        void restoreSidebar();
     },
 
     stop() {
@@ -382,22 +396,58 @@ definePlugin({
         syncPersistedPopoutWindows();
         openPopoutChannelIds.clear();
         activeChannelId = "";
+        activeRecipientId = undefined;
         previousChannelId = "";
         sidebarMessages = [];
         cleanups.splice(0).forEach(remove => remove());
     },
 
     gateway: {
-        READY: restoreSidebar,
-        CHANNEL_DELETE(channel) {
-            const id = String(channel?.id ?? "");
-            if (!id) return;
-            if (openPopoutChannelIds.delete(id)) syncPersistedPopoutWindows();
-            if (id === activeChannelId) closeSidebar();
-            if (id === previousChannelId) previousChannelId = "";
+        READY() {
+            if (activeChannelId) renderPanel();
+            else void restoreSidebar();
+        },
+        READY_SUPPLEMENTAL({ lazy_private_channels }) {
+            if (!activeChannelId || !Array.isArray(lazy_private_channels)) return;
+            if (lazy_private_channels.some(channel => channel?.id === activeChannelId)) renderPanel();
+        },
+        GUILD_CREATE({ id }) {
+            if (activeChannelId && ChannelStore.getChannel(activeChannelId)?.guild_id === id) renderPanel();
+        },
+        GUILD_DELETE({ id }) {
+            if (activeGuildId && activeGuildId === id) removeChannel({ id: activeChannelId });
+        },
+        CHANNEL_CREATE: refreshChannel,
+        CHANNEL_UPDATE: refreshChannel,
+        THREAD_CREATE: refreshChannel,
+        THREAD_UPDATE: refreshChannel,
+        THREAD_LIST_SYNC({ guild_id }) {
+            if (activeChannelId && ChannelStore.getChannel(activeChannelId)?.guild_id === guild_id) renderPanel();
+        },
+        CHANNEL_DELETE: removeChannel,
+        THREAD_DELETE: removeChannel,
+        RELATIONSHIP_ADD: refreshRecipient,
+        RELATIONSHIP_UPDATE: refreshRecipient,
+        RELATIONSHIP_REMOVE: refreshRecipient,
+        USER_UPDATE: refreshRecipient,
+        CHANNEL_RECIPIENT_ADD({ user }) {
+            refreshRecipient(user);
+        },
+        VOICE_STATE_UPDATE({ member }) {
+            refreshRecipient(member?.user);
+        },
+        GUILD_MEMBER_ADD({ user }) {
+            refreshRecipient(user);
+        },
+        GUILD_MEMBER_UPDATE({ user }) {
+            refreshRecipient(user);
+        },
+        GUILD_MEMBERS_CHUNK({ members }) {
+            if (!activeRecipientId || !Array.isArray(members)) return;
+            if (members.some(member => member?.user?.id === activeRecipientId)) renderPanel();
         },
         MESSAGE_CREATE(message) {
-            if (message.channel_id !== activeChannelId) return;
+            if (message.channel_id !== activeChannelId) return refreshRecipient(message.author);
             changeMessages(messages => [...messages.filter(entry => entry.id !== message.id), message].slice(-8));
         },
         MESSAGE_UPDATE(message) {

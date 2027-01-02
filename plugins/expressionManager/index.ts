@@ -178,9 +178,8 @@ function openExpressionModal(url: string, name: string, { target, clone }: { tar
                 showToast?.(target ? "Expression updated." : clone ? `Successfully cloned ${name} to ${guild.name}!` : "Emoji uploaded!", "success");
                 modal.close();
             } catch (error: any) {
-                const message = error?.body?.message;
-                if (clone) console.error(`Failed to clone ${name} to guild ${guildId}`, error);
-                showToast?.(clone ? `Failed to clone: ${message ?? "Something went wrong (check console!)"}` : message ?? String(error), "critical");
+                const message = error?.body?.message ?? error?.message ?? String(error);
+                showToast?.(clone ? `Failed to clone: ${message}` : message, "critical");
             } finally {
                 saving = false;
             }
@@ -311,7 +310,7 @@ function registerMenus(): void {
             id: "vc-em-msg-clone-emoji",
             label: "Clone Emoji",
             render(context) {
-                if (!context.channelId || !context.messageId) return null;
+                if (!context.channelId || !context.messageId || context.stickerId || context.attachmentId) return null;
                 const raw = MessageStore.getMessage(context.channelId, context.messageId);
                 const msg = raw?.message_snapshots?.[0]?.message ?? raw;
                 const emojis = extractMessageEmojis(msg, context.emojiId);
@@ -343,7 +342,7 @@ function registerMenus(): void {
             id,
             label: action === "clone" ? "Clone Sticker" : action === "copy" ? "Copy Sticker Link" : "Open Sticker Link",
             render(context) {
-                if (!context.channelId || !context.messageId) return null;
+                if (!context.channelId || !context.messageId || context.emojiId || context.attachmentId) return null;
                 const raw = MessageStore.getMessage(context.channelId, context.messageId);
                 const msg = raw?.message_snapshots?.[0]?.message ?? raw;
                 const stickers = extractMessageStickers(msg).filter(s => !context.stickerId || s.id === context.stickerId);
@@ -369,6 +368,7 @@ function registerMenus(): void {
             id: "vc-em-upload-as-emoji",
             label: "Upload as Emoji",
             render(context) {
+                if (context.emojiId || context.stickerId) return null;
                 const { attachmentId, messageId } = context;
                 if (nav === "image-context" && !attachmentId) return null;
                 const channelId = context.channelId ?? SelectedChannelStore.getChannelId();
@@ -378,7 +378,9 @@ function registerMenus(): void {
                     return message?.attachments?.find((item: any) =>
                         (!attachmentId || item?.id === attachmentId)
                         && typeof item?.url === "string"
-                        && (String(item.content_type ?? "").startsWith("image/") || /\.(?:png|jpe?g|gif|webp)(?:\?|$)/i.test(item.url)),
+                        && (item.content_type
+                            ? /^image\//i.test(item.content_type)
+                            : /\.(?:png|jpe?g|gif|webp)(?:\?|$)/i.test(item.url)),
                     );
                 };
                 const cached = messageId ? MessageStore.getMessage(channelId, messageId) : undefined;

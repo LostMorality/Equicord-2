@@ -63,8 +63,10 @@ function hiddenGuildOnlyIds(hidden: string[]): string[] {
 
 function updateServerList() {
     if (!active) return;
+    modal?.update({ body: hiddenServersMenu() });
     const hidden = new Set(hiddenGuildOnlyIds(loadHidden()));
-    const badge = [...hidden].filter(id => GuildStore.getGuild(id)).length;
+    let badge = 0;
+    for (const id of hidden) if (GuildStore.getGuild(id)) badge++;
     if (hidden.size) {
         for (const folder of getGuildFolders()) {
             if (folder.guildIds.every(id => id !== selectedGuild && hidden.has(id))) hidden.add("folder-" + folder.id);
@@ -113,10 +115,13 @@ function updateServerList() {
     }
 }
 
+function refreshHiddenGuild({ id }: { id: string }) {
+    if (hiddenTiles.has(id)) updateServerList();
+}
+
 function saveHidden(ids: string[]): void {
     Storage.set(STORAGE_KEY, [...new Set(ids)]);
     updateServerList();
-    modal?.update({ body: hiddenServersMenu() });
 }
 
 function restoreGuild(guildId: string): void {
@@ -250,8 +255,8 @@ definePlugin({
 
     gateway: {
         READY: updateServerList,
-        GUILD_CREATE: updateServerList,
-        GUILD_DELETE: updateServerList,
+        GUILD_CREATE: refreshHiddenGuild,
+        GUILD_DELETE: refreshHiddenGuild,
         USER_SETTINGS_UPDATE: updateServerList,
         USER_SETTINGS_PROTO_UPDATE: updateServerList,
         "equicord:channel-select"({ guildId }) {

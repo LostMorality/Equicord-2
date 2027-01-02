@@ -5,6 +5,7 @@ import { definePluginSettings, migratePluginToSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { registerStyle } from "@api/Styles";
 import { Devs, EquicordDevs, PermissionsBits } from "@utils/constants";
+import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
 import definePlugin, { OptionType } from "@utils/types";
 
 const TAG_DEFS = [
@@ -28,83 +29,49 @@ interface TagConfig {
 type TagConfigMap = Record<TagName, TagConfig>;
 
 let removeStyle: (() => void) | undefined;
-const memberRoles = new Map<string, string[] | null>();
-const requested = new Set<string>();
 const pending = new Map<string, string[]>();
+const requested = new Map<string, number>();
 let requestTimer: number | undefined;
+let nextCleanup = 0;
+
+function clearRequests() {
+    clearTimeout(requestTimer);
+    requestTimer = undefined;
+    pending.clear();
+    requested.clear();
+}
 
 function requestMembers() {
     requestTimer = undefined;
-    const [guildId, ids] = pending.entries().next().value ?? [];
-    if (!guildId || !ids) return;
-    const user_ids = ids.splice(0, 100);
+    const batch = pending.entries().next().value;
+    if (!batch) return;
+    const [guildId, ids] = batch;
+    const retryAt = Date.now() + 30_000;
+    const user_ids = ids.splice(0, 100).filter(id => {
+        const key = guildId + ":" + id;
+        if (memberRoles.has(key)) {
+            requested.delete(key);
+            return false;
+        }
+        requested.set(key, retryAt);
+        return true;
+    });
     if (!ids.length) pending.delete(guildId);
+    requestTimer = setTimeout(requestMembers, 1000);
+    if (!user_ids.length || !GuildStore.getGuild(guildId)) return;
     try {
         sendGatewayPayload(8, { guild_id: guildId, user_ids, presences: false });
     } catch {
         for (const id of user_ids) requested.delete(guildId + ":" + id);
     }
-    requestTimer = setTimeout(requestMembers, 1000);
 }
 
-function requestMember(guildId: string, userId: string) {
-    const key = guildId + ":" + userId;
-    if (requested.has(key)) return;
-    requested.add(key);
-    const ids = pending.get(guildId);
-    if (ids) ids.push(userId);
-    else pending.set(guildId, [userId]);
-    requestTimer ??= setTimeout(requestMembers, 250);
-}
-
-function clearMembers() {
-    clearTimeout(requestTimer);
-    requestTimer = undefined;
-    pending.clear();
-    requested.clear();
-    memberRoles.clear();
-}
-
-function updateMember(guildId: string, member: Record<string, any>, removed = false) {
-    const userId = member?.user?.id ?? member?.user_id;
-    if (!guildId || !userId || (!removed && !Array.isArray(member.roles))) return false;
-    const key = guildId + ":" + userId;
-    const previous = memberRoles.get(key);
-    if (removed ? previous === null : previous && previous.length === member.roles.length
-        && previous.every((role, i) => role === member.roles[i])) return false;
-    memberRoles.delete(key);
-    memberRoles.set(key, removed ? null : member.roles);
-    if (memberRoles.size > 4096) {
-        const oldest = memberRoles.keys().next().value!;
-        memberRoles.delete(oldest);
-        requested.delete(oldest);
-    }
-    return true;
-}
-
-function memberChanged(data: Record<string, any>, event: string) {
-    if (!updateMember(data.guild_id, data, event === "GUILD_MEMBER_REMOVE")) return;
-    const userId = data.user?.id ?? data.user_id;
+function refreshTags(userId?: string) {
     refreshMemberListDecorators(userId);
     refreshMessageDecorations(userId);
 }
 
-function clearGuild({ id }: { id: string }) {
-    const count = memberRoles.size;
-    for (const key of memberRoles.keys()) {
-        if (key.startsWith(id + ":")) memberRoles.delete(key);
-    }
-    pending.delete(id);
-    for (const key of requested) {
-        if (key.startsWith(id + ":")) requested.delete(key);
-    }
-    if (memberRoles.size !== count) refreshTags();
-}
-
-function refreshTags() {
-    refreshMemberListDecorators();
-    refreshMessageDecorations();
-}
+const roleEvents = memberRoleEvents(refreshTags);
 
 function updateAppTag() {
     removeStyle?.();
@@ -145,12 +112,26 @@ function getTag(user: any, channel: any, isChat: boolean, message?: any): string
     const configs = getTagConfigs();
     const guild = GuildStore.getGuild(channel.guild_id ?? "");
     const ownerId = guild?.owner_id;
-    const roles = memberRoles.get(channel.guild_id + ":" + user.id);
+    const key = channel.guild_id + ":" + user.id;
+    const roles = memberRoles.get(key);
     const snapshot = guild && roles !== undefined
         ? { ...guild, members: [{ user_id: user.id, roles }] }
         : message?.member?.roles;
     const known = PermissionStore.computePermissions(channel, user.id, snapshot);
-    if (guild && roles === undefined && known === undefined && !message?.webhook_id) requestMember(guild.id, user.id);
+    if (guild && roles === undefined && known === undefined && !message?.webhook_id) {
+        const now = Date.now();
+        if (now >= nextCleanup) {
+            nextCleanup = now + 1000;
+            for (const [id, expiry] of requested) if (expiry <= now) requested.delete(id);
+        }
+        if (requested.size < 4096 && !requested.has(key)) {
+            requested.set(key, Infinity);
+            const ids = pending.get(guild.id);
+            if (ids) ids.push(user.id);
+            else pending.set(guild.id, [user.id]);
+            requestTimer ??= setTimeout(requestMembers, 250);
+        }
+    }
     const perms = known ?? 0n;
 
     for (const tag of TAG_DEFS) {
@@ -173,7 +154,7 @@ migratePluginToSettings(true, "MoreUserTags", "NoAppsAllowed", "noAppsAllowed");
 
 const settings = definePluginSettings({
     dontShowForBots: {
-        onChange: refreshTags,
+        onChange: () => refreshTags(),
         description: "Don't show extra tags for bots (excluding webhooks)",
         type: OptionType.BOOLEAN,
         default: false,
@@ -185,7 +166,7 @@ const settings = definePluginSettings({
         onChange: updateAppTag,
     },
     showWebhookTagFully: {
-        onChange: refreshTags,
+        onChange: () => refreshTags(),
         description: "Show Webhook tag in followed channels like announcements",
         type: OptionType.BOOLEAN,
         default: false,
@@ -265,43 +246,27 @@ definePlugin({
     settings,
     start: updateAppTag,
     gateway: {
-        READY() {
-            clearMembers();
-            refreshTags();
+        ...roleEvents,
+        READY(data, event) {
+            clearRequests();
+            roleEvents.READY(data, event);
         },
-        GUILD_CREATE: clearGuild,
-        GUILD_DELETE: clearGuild,
-        GUILD_MEMBER_ADD: memberChanged,
-        GUILD_MEMBER_UPDATE: memberChanged,
-        GUILD_MEMBER_REMOVE: memberChanged,
-        GUILD_MEMBERS_CHUNK({ guild_id, members }) {
-            if (!Array.isArray(members)) return;
-            let changed = false;
-            for (const member of members) if (updateMember(guild_id, member)) changed = true;
-            if (changed) refreshTags();
+        GUILD_DELETE(data, event) {
+            pending.delete(data.id);
+            for (const key of requested.keys()) if (key.startsWith(data.id + ":")) requested.delete(key);
+            roleEvents.GUILD_DELETE(data, event);
         },
-        GUILD_MEMBER_LIST_UPDATE({ guild_id, ops }) {
-            if (!Array.isArray(ops)) return;
-            let changed = false;
-            for (const op of ops) {
-                for (const item of Array.isArray(op.items) ? op.items : [op.item]) {
-                    if (item?.member && updateMember(guild_id, item.member)) changed = true;
-                }
-            }
-            if (changed) refreshTags();
-        },
-        GUILD_ROLE_CREATE: refreshTags,
-        GUILD_ROLE_UPDATE: refreshTags,
-        GUILD_ROLE_DELETE: refreshTags,
         GUILD_UPDATE(data) {
-            if (data.owner_id) refreshTags();
+            if (data.owner_id || data.properties?.owner_id || Array.isArray(data.roles) || Array.isArray(data.partial_updates?.roles))
+                refreshTags();
         },
         CHANNEL_UPDATE(data) {
             if (data.permission_overwrites) refreshTags();
         },
     },
     stop() {
-        clearMembers();
+        clearRequests();
+        memberRoles.clear();
         removeStyle?.();
         removeStyle = undefined;
     },

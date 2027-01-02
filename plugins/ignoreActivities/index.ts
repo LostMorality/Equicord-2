@@ -26,7 +26,7 @@ interface IgnoredActivity {
 const IDS_KEY = "idsList";
 let active = false;
 let outgoing: Record<string, any>[] | null = null;
-let resent: Record<string, any>[] | null = null;
+const resent: { activities: string; expires: number; }[] = [];
 let removeMenu: (() => void) | null = null;
 
 function getIdsRaw(): string {
@@ -95,13 +95,12 @@ function isActivityIgnored(act: Record<string, any>): boolean {
 
 function filterActivities(presence: Record<string, any>): boolean {
     if (!Array.isArray(presence?.activities)) return false;
-    const own = resent;
-    resent = null;
-    const isOwn = own?.length === presence.activities.length && own.every((activity, index) => {
-        const sent = presence.activities[index];
-        return activity.name === sent.name && activity.type === sent.type && activityId(activity) === activityId(sent);
-    });
-    if (!isOwn) outgoing = presence.activities;
+    const now = Date.now();
+    while (resent.length && resent[0].expires <= now) resent.shift();
+    const activities = resent.length && JSON.stringify(presence.activities);
+    const index = resent.findIndex(frame => frame.activities === activities);
+    if (index === -1) outgoing = presence.activities;
+    else resent.splice(index, 1);
     const kept = presence.activities.filter((activity: Record<string, any>) => !isActivityIgnored(activity));
     if (kept.length === presence.activities.length) return false;
     presence.activities = kept;
@@ -113,7 +112,8 @@ function recalculateActivities(): void {
     const st = PresenceStore.getStatus();
     const status = st?.status || "online";
     const activities = (outgoing ?? (Array.isArray(st?.activities) ? st.activities : [])).filter(a => !isActivityIgnored(a));
-    resent = activities;
+    if (resent.length >= 32) resent.shift();
+    resent.push({ activities: JSON.stringify(activities), expires: Date.now() + 5000 });
     try {
         sendGatewayPayload(3, {
             status,
@@ -122,8 +122,7 @@ function recalculateActivities(): void {
             afk: status === "idle",
         });
     } catch {
-        // Gateway may not be connected yet.
-        resent = null;
+        resent.pop();
     }
 }
 
@@ -309,13 +308,15 @@ definePlugin({
     stop() {
         active = false;
         outgoing = null;
-        resent = null;
+        resent.length = 0;
         removeMenu?.();
         removeMenu = null;
     },
 
     gatewaySendBefore: {
         IDENTIFY(d: Record<string, any>) {
+            resent.length = 0;
+            outgoing = null;
             if (filterActivities(d?.presence)) return d;
         },
         PRESENCE_UPDATE(d: Record<string, any>) {

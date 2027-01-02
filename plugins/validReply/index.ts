@@ -8,7 +8,7 @@ import definePlugin from "@utils/types";
 const msgCache = new Map<string, Record<string, any>>();
 const deletedReplies = new Set<string>();
 const inFlight = new Set<string>();
-const sources = new Map<string, string>();
+const sources = new Map<string, { channelId: string; target: string }>();
 const waiters = new Map<string, Array<{ channelId: string; messageId: string }>>();
 let generation = 0;
 
@@ -19,6 +19,23 @@ function reset() {
     deletedReplies.clear();
     inFlight.clear();
     waiters.clear();
+}
+
+function markDeleted(channelId: string, ids: string[]) {
+    if (typeof channelId !== "string" || !Array.isArray(ids)) return;
+    for (const id of ids) {
+        if (typeof id !== "string") continue;
+        sources.delete(id);
+        const key = `${channelId}:${id}`;
+        msgCache.delete(key);
+        deletedReplies.add(key);
+        if (deletedReplies.size > 500) deletedReplies.delete(deletedReplies.values().next().value!);
+    }
+    for (const [messageId, source] of sources) {
+        if (!deletedReplies.has(source.target)) continue;
+        sources.delete(messageId);
+        refreshMessageAccessories(messageId);
+    }
 }
 
 function rememberMessage(msg: Record<string, any>): void {
@@ -62,12 +79,7 @@ function fetchReply(channelId: string, messageId: string, parentChannelId?: stri
                     }
                 }
             } else {
-                if (deletedReplies.size >= 500) {
-                    const oldest = deletedReplies.values().next().value;
-                    if (oldest !== undefined) deletedReplies.delete(oldest);
-                }
-                deletedReplies.add(key);
-                for (const w of waiters.get(key) ?? []) refreshMessageAccessories(w.messageId);
+                markDeleted(channelId, [messageId]);
             }
         })
         .catch(() => {})
@@ -78,15 +90,13 @@ function fetchReply(channelId: string, messageId: string, parentChannelId?: stri
         });
 }
 
-function replyMissing(msg: Record<string, any>): boolean {
-    return Boolean(msg?.message_reference?.message_id)
-        && msg.message_reference.type !== 1
-        && msg.referenced_message === undefined
+function isReply(msg: Record<string, any>): boolean {
+    return Boolean(msg?.message_reference?.message_id) && msg.message_reference.type !== 1
         && (msg.type === undefined || msg.type === 19);
 }
 
 function hydrateReply(msg: Record<string, any>, fetchMissing = false): boolean {
-    if (!replyMissing(msg)) return false;
+    if (!isReply(msg) || msg.referenced_message !== undefined) return false;
     const chId = String(msg.message_reference.channel_id ?? msg.channel_id ?? "");
     const refId = String(msg.message_reference.message_id);
     if (!/^\d{17,20}$/.test(chId) || !/^\d{17,20}$/.test(refId)) return false;
@@ -103,7 +113,7 @@ function hydrateReply(msg: Record<string, any>, fetchMissing = false): boolean {
 
 function loadReply(messageId?: string) {
     if (!messageId) return;
-    const channelId = sources.get(messageId);
+    const channelId = sources.get(messageId)?.channelId;
     if (!channelId) return;
     const source = MessageStore.getMessage(channelId, messageId);
     if (source && hydrateReply(source, true)) updateMessage(channelId, messageId, { referenced_message: source.referenced_message });
@@ -118,11 +128,11 @@ definePlugin({
 
     start() {
         addMessageAccessory("ValidReply", ({ message, channelId, messageId }) => {
-            if (!replyMissing(message)) return null;
             const ref = message.message_reference;
+            if (!isReply(message) || message.referenced_message) return null;
             const target = ref.channel_id ?? channelId;
             if (!/^\d{17,20}$/.test(target) || !/^\d{17,20}$/.test(ref.message_id)) return null;
-            if (deletedReplies.has(`${target}:${ref.message_id}`)) {
+            if (message.referenced_message === null || deletedReplies.has(`${target}:${ref.message_id}`)) {
                 return { type: "text", text: "Original message deleted", color: "muted", size: 12 };
             }
             const copy = { ...message };
@@ -131,7 +141,7 @@ definePlugin({
                 return null;
             }
             if (sources.size >= 500) sources.delete(sources.keys().next().value!);
-            sources.set(messageId, channelId);
+            sources.set(messageId, { channelId, target: `${target}:${ref.message_id}` });
             return {
                 type: "row", action: "load",
                 children: [{ type: "icon", icon: "icons/Chat.svg", size: 16, tooltip: "Load reply", hoverMessageId: messageId }],
@@ -149,26 +159,8 @@ definePlugin({
     gateway: {
         READY: reset,
         "equicord:reply-hover"({ messageId }: { messageId: string; }) { loadReply(messageId); },
-        MESSAGE_DELETE(data: { channel_id?: string; id?: string }) {
-            if (typeof data?.channel_id === "string" && typeof data?.id === "string") {
-                sources.delete(data.id);
-                const key = `${data.channel_id}:${data.id}`;
-                msgCache.delete(key);
-                deletedReplies.add(key);
-            }
-        },
-        MESSAGE_DELETE_BULK(data: { channel_id?: string; ids?: string[] }) {
-            if (typeof data?.channel_id === "string" && Array.isArray(data?.ids)) {
-                for (const id of data.ids) {
-                    if (typeof id === "string") {
-                        sources.delete(id);
-                        const key = `${data.channel_id}:${id}`;
-                        msgCache.delete(key);
-                        deletedReplies.add(key);
-                    }
-                }
-            }
-        },
+        MESSAGE_DELETE({ channel_id, id }) { markDeleted(channel_id, [id]); },
+        MESSAGE_DELETE_BULK({ channel_id, ids }) { markDeleted(channel_id, ids); },
     },
 
     gatewayBefore: {
