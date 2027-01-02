@@ -8025,6 +8025,43 @@ fn partial_guild_updates_keep_mutes_and_notification_levels() {
 }
 
 #[test]
+fn ping_and_toast_notifications_use_current_presence_for_do_not_disturb() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    for plugin in ["PingNotifications", "ToastNotifications"] {
+        let mut rig = Rig::new();
+        state::ingest(
+            "READY",
+            r#"{"user":{"id":"848339671629299742"},"sessions":[{"status":"online"}],"private_channels":[{"id":"31","type":1}]}"#,
+        );
+        settings_model::set("plugins.ToastNotifications.respectDoNotDisturb", true);
+        rig.builtin(plugin);
+        CARDS.store(true, Ordering::Relaxed);
+        for (content, presence) in [
+            ("quiet", r#"{"user_id":"848339671629299742","status":"dnd"}"#),
+            ("other", r#"{"user":{"id":"1"},"status":"online"}"#),
+            ("back", r#"{"user":{"id":"848339671629299742"},"status":"online"}"#),
+        ] {
+            state::ingest("PRESENCE_UPDATE", presence);
+            rig.after("PRESENCE_UPDATE", presence);
+            rig.after(
+                "MESSAGE_CREATE",
+                &json!({"channel_id":"31","author":{"id":"1","username":"nobody"},"content":content}).to_string(),
+            );
+        }
+        CARDS.store(false, Ordering::Relaxed);
+        assert_eq!(
+            card::drain().into_iter().map(|card| card.body).collect::<Vec<_>>(),
+            ["back"],
+            "{plugin}"
+        );
+        state::reset();
+    }
+}
+
+#[test]
 fn ping_and_toast_notifications_follow_category_and_dm_mute_changes() {
     use crate::api::state;
     use crate::plugin_api::notifications::{CARDS, card};
@@ -8163,6 +8200,7 @@ fn ping_notifications_bypass_status_and_toast_notifications_route_toasts() {
     });
 
     // PingNotifications
+    crate::api::state::reset();
     rig.builtin("PingNotifications");
     rig.after(
         "READY",
@@ -8207,15 +8245,14 @@ fn ping_notifications_bypass_status_and_toast_notifications_route_toasts() {
     settings_model::put("plugins.BypassStatus.users", json!("200"));
     settings_model::put("plugins.BypassStatus.statusToUse", json!("dnd"));
     rig.builtin("BypassStatus");
-    rig.after(
-        "READY",
-        &json!({
-            "user": { "id": "100" },
-            "sessions": [{ "status": "dnd" }],
-            "private_channels": [{ "id": "dm1", "type": 1 }, { "id": "group1", "type": 3 }]
-        })
-        .to_string(),
-    );
+    let ready = json!({
+        "user": { "id": "100" },
+        "sessions": [{ "status": "dnd" }],
+        "private_channels": [{ "id": "dm1", "type": 1 }, { "id": "group1", "type": 3 }]
+    })
+    .to_string();
+    crate::api::state::ingest("READY", &ready);
+    rig.after("READY", &ready);
     rig.after(
         "MESSAGE_CREATE",
         &json!({
@@ -8287,6 +8324,7 @@ fn ping_notifications_bypass_status_and_toast_notifications_route_toasts() {
     );
     assert_eq!(crate::plugin_api::notifications::log_entries(), json!([]));
     plugins::unregister("ToastNotifications");
+    crate::api::state::reset();
 }
 
 #[test]

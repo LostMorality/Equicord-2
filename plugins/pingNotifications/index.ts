@@ -43,7 +43,6 @@ interface ChannelInfo {
 }
 
 let selfId: string | null = null;
-let selfStatus = "online";
 let activeChannelId: string | null = null;
 const friends = new Set<string>();
 const blocked = new Set<string>();
@@ -94,8 +93,6 @@ function recordGuildSettings(entry: Record<string, any>): void {
 function hydrateFromStores(): void {
     const me = UserStore.getCurrentUser();
     if (typeof me?.id === "string") selfId = me.id;
-    const status = PresenceStore.getStatus()?.status;
-    if (typeof status === "string" && status) selfStatus = status;
     for (const rel of RelationshipStore.getFriends()) {
         const id = rel?.id ?? rel?.user?.id;
         if (typeof id === "string") friends.add(id);
@@ -146,7 +143,6 @@ definePlugin({
 
     start() {
         selfId = null;
-        selfStatus = "online";
         activeChannelId = null;
         friends.clear();
         blocked.clear();
@@ -158,7 +154,6 @@ definePlugin({
 
     stop() {
         selfId = null;
-        selfStatus = "online";
         activeChannelId = null;
         friends.clear();
         blocked.clear();
@@ -181,9 +176,6 @@ definePlugin({
     gateway: {
         READY(data: Record<string, any>) {
             if (typeof data?.user?.id === "string") selfId = data.user.id;
-            if (Array.isArray(data?.sessions) && data.sessions[0]?.status) {
-                selfStatus = data.sessions[0].status;
-            }
             friends.clear();
             blocked.clear();
             channels.clear();
@@ -216,14 +208,6 @@ definePlugin({
         READY_SUPPLEMENTAL(data: { lazy_private_channels?: Record<string, any>[] }) {
             if (Array.isArray(data.lazy_private_channels)) {
                 for (const channel of data.lazy_private_channels) recordChannel(channel);
-            }
-        },
-        SESSIONS_REPLACE(data: { status?: string }[]) {
-            if (Array.isArray(data) && data[0]?.status) selfStatus = data[0].status;
-        },
-        PRESENCE_UPDATE(data: { user?: { id?: string }; status?: string }) {
-            if (selfId && data?.user?.id === selfId && typeof data.status === "string") {
-                selfStatus = data.status;
             }
         },
         RELATIONSHIP_ADD(rel: { id?: string; type?: number; user?: { id?: string } }) {
@@ -281,7 +265,6 @@ definePlugin({
             const currentUserId = selfId ?? (typeof UserStore.getCurrentUser()?.id === "string" ? String(UserStore.getCurrentUser()!.id) : null);
             if (!msg?.channel_id || msg.state === "SENDING" || !currentUserId) return;
             if (msg.author?.id === currentUserId) return;
-            if (selfStatus === "dnd") return;
 
             let ch = channels.get(msg.channel_id);
             if (!ch) {
@@ -311,7 +294,7 @@ definePlugin({
                 shouldNotify = true;
             }
 
-            if (!shouldNotify) return;
+            if (!shouldNotify || PresenceStore.getStatus().status === "dnd") return;
 
             const authorName = UserStore.getUser(msg.author?.id)?.username || msg.author?.username || "Unknown";
             const channelName = ch.name || (isDM ? "DM" : "Group");

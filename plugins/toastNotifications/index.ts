@@ -154,7 +154,6 @@ interface GuildNotifSettings {
 }
 
 let selfId: string | null = null;
-let selfStatus = "online";
 let streamerModeEnabled = false;
 const guildSettings = new Map<string, GuildNotifSettings>();
 
@@ -207,8 +206,6 @@ definePlugin({
         streamerModeEnabled = Boolean(getLegacyUserSetting("streamer_mode", false));
         const me = UserStore.getCurrentUser();
         if (typeof me?.id === "string") selfId = me.id;
-        const st = PresenceStore.getStatus();
-        if (typeof st?.status === "string" && st.status) selfStatus = st.status;
         GuildStore.getGuildSettings().forEach(recordGuildSettings);
     },
 
@@ -216,7 +213,6 @@ definePlugin({
         ignoredUsers = [];
         notifyFor = [];
         selfId = null;
-        selfStatus = "online";
         streamerModeEnabled = false;
         guildSettings.clear();
     },
@@ -224,21 +220,12 @@ definePlugin({
     gateway: {
         READY(data: Record<string, any>) {
             if (typeof data?.user?.id === "string") selfId = data.user.id;
-            if (Array.isArray(data?.sessions) && typeof data.sessions[0]?.status === "string") {
-                selfStatus = data.sessions[0].status;
-            }
             guildSettings.clear();
             const guilds = data?.user_guild_settings;
             const ugs = Array.isArray(guilds) ? guilds : guilds?.entries;
             if (Array.isArray(ugs)) {
                 for (const entry of ugs) recordGuildSettings(entry);
             }
-        },
-        SESSIONS_REPLACE(data: { status?: string }[]) {
-            if (Array.isArray(data) && typeof data[0]?.status === "string") selfStatus = data[0].status;
-        },
-        PRESENCE_UPDATE(data: { user?: { id?: string }; status?: string }) {
-            if (selfId && data?.user?.id === selfId && typeof data.status === "string") selfStatus = data.status;
         },
         GUILD_DELETE(g: { id?: string; unavailable?: boolean }) {
             if (g?.id && !g.unavailable) guildSettings.delete(g.id);
@@ -256,8 +243,7 @@ definePlugin({
             if (msg.author.id === currentSelfId) return;
             if (msg.channel_id === SelectedChannelStore.getChannelId()) return;
             if (ignoredUsers.includes(msg.author.id)) return;
-            const currentStatus = selfStatus || PresenceStore.getStatus()?.status || "online";
-            if (settings.store.respectDoNotDisturb && currentStatus === "dnd") return;
+            if (settings.store.respectDoNotDisturb && PresenceStore.getStatus().status === "dnd") return;
             if (settings.store.disableInStreamerMode) {
                 const streaming = equicord.native.streamerMode?.() ?? (streamerModeEnabled || getLegacyUserSetting("streamer_mode", false));
                 if (streaming) return;
