@@ -6,6 +6,7 @@ import { historyFilter } from "@utils/historyFilter";
 import definePlugin, { OptionType } from "@utils/types";
 
 migratePluginSetting("NoBlockedMessages", "disableNotifications", "ignoreMessages");
+migratePluginSetting("NoBlockedMessages", "alsoHideIgnoredUsers", "applyToIgnoredUsers");
 
 const settings = definePluginSettings({
     alsoHideIgnoredUsers: {

@@ -6990,17 +6990,36 @@ fn block_keywords_drops_matching_messages_and_renders_regex_helper() {
 }
 
 #[test]
-fn no_blocked_messages_migrates_the_notification_preference() {
+fn no_blocked_messages_migrates_old_preferences() {
     let mut rig = Rig::new();
     let old = "plugins.NoBlockedMessages.ignoreMessages";
     let new = "plugins.NoBlockedMessages.disableNotifications";
+    let ignored = "plugins.NoBlockedMessages.applyToIgnoredUsers";
+    let hide = "plugins.NoBlockedMessages.alsoHideIgnoredUsers";
+    settings_model::remove(hide);
+    settings_model::set(ignored, false);
     settings_model::remove(new);
     settings_model::set(old, true);
     rig.builtin("NoBlockedMessages");
     assert!(settings_model::get_or(new, false));
     assert!(settings_model::value(old).is_none());
+    assert!(!settings_model::get_or(hide, true));
+    assert!(settings_model::value(ignored).is_none());
     settings_model::remove(new);
     settings_model::remove(old);
+}
+
+#[test]
+fn no_blocked_messages_keeps_an_explicit_ignored_user_preference() {
+    let mut rig = Rig::new();
+    let ignored = "plugins.NoBlockedMessages.applyToIgnoredUsers";
+    let hide = "plugins.NoBlockedMessages.alsoHideIgnoredUsers";
+    settings_model::set(ignored, true);
+    settings_model::set(hide, false);
+    rig.builtin("NoBlockedMessages");
+    assert!(!settings_model::get_or(hide, true));
+    settings_model::remove(hide);
+    settings_model::remove(ignored);
 }
 
 #[test]
