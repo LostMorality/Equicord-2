@@ -64,7 +64,9 @@ let midnight: number | undefined;
 let labelLocale = "";
 let labels: Record<string, string> = {};
 
-function refreshFooters({ id }: { id: string }) {
+function refreshFooters({ id, channel_id }: { id?: string; channel_id?: string }) {
+    id ??= channel_id;
+    if (!id) return;
     for (const [messageId, ids] of footers) {
         if (ids.has(id)) refreshMessageAccessories(messageId);
     }
@@ -272,6 +274,15 @@ definePlugin({
         CHANNEL_CREATE: refreshFooters,
         CHANNEL_UPDATE: refreshFooters,
         CHANNEL_DELETE: refreshFooters,
+        CHANNEL_RECIPIENT_ADD: refreshFooters,
+        CHANNEL_RECIPIENT_REMOVE: refreshFooters,
+        USER_UPDATE: refreshFooters,
+        GUILD_MEMBER_ADD({ user }) {
+            if (user) refreshFooters(user);
+        },
+        GUILD_MEMBER_UPDATE({ user }) {
+            if (user) refreshFooters(user);
+        },
         THREAD_CREATE: refreshFooters,
         THREAD_UPDATE: refreshFooters,
         THREAD_DELETE: refreshFooters,
@@ -292,9 +303,11 @@ definePlugin({
         },
         MESSAGE_CREATE(msg: Record<string, any>) {
             cacheMessage(msg);
+            if (msg.author) refreshFooters(msg.author);
         },
         MESSAGE_UPDATE(msg: Record<string, any>) {
             cacheMessage(msg);
+            if (msg.author) refreshFooters(msg.author);
         },
     },
 

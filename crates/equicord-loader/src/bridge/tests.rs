@@ -17307,6 +17307,33 @@ fn better_forwards_shows_private_channel_icons_and_names() {
             rig.pump();
             let entry = render(8).into_iter().find_map(|child| child.entry).unwrap();
             assert_eq!(entry.meta["node"]["children"][0]["children"][1]["text"], "Ace, Sam");
+            for (event, data, expected) in [
+                (
+                    "CHANNEL_RECIPIENT_REMOVE",
+                    r#"{"channel_id":"22","user":{"id":"9"}}"#,
+                    "Ace",
+                ),
+                (
+                    "CHANNEL_RECIPIENT_ADD",
+                    r#"{"channel_id":"22","user":{"id":"848339671629299742","username":"thororen"}}"#,
+                    "Ace, thororen",
+                ),
+                (
+                    "MESSAGE_CREATE",
+                    r#"{"id":"31","channel_id":"24","author":{"id":"848339671629299742","username":"thororen","global_name":"Reader"}}"#,
+                    "Ace, Reader",
+                ),
+            ] {
+                state::ingest(event, data);
+                rig.after(event, data);
+                render(8);
+                rig.pump();
+                let entry = render(8).into_iter().find_map(|child| child.entry).unwrap();
+                assert_eq!(
+                    entry.meta["node"]["children"][0]["children"][1]["text"], expected,
+                    "{event}"
+                );
+            }
         }
     }
     state::ingest("CHANNEL_CREATE", r#"{"id":"25","type":1,"recipient_ids":["99"]}"#);
