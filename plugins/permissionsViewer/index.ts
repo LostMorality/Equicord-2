@@ -121,8 +121,10 @@ function roleColorHex(color?: number): string {
     return "#99aab5";
 }
 
-function truncate(text: string, max: number): string {
-    return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+function uniqueUsername(user?: { username?: string; discriminator?: string }): string | undefined {
+    if (!user?.username) return;
+    const { username, discriminator } = user;
+    return discriminator && discriminator !== "0" ? `${username}#${discriminator}` : username;
 }
 
 const settings = definePluginSettings({
@@ -189,7 +191,7 @@ function openRolesAndUsersPermissionsModal(entries: PermissionEntry[], header: s
             }
             rowChildren.push({
                 type: "text",
-                text: entry.kind === "owner" ? "@owner" : truncate(entry.name, 20),
+                text: entry.kind === "role" && entry.name.length > 20 ? `${entry.name.slice(0, 19)}…` : entry.name,
                 size: 14,
                 weight: isActive ? 600 : 400,
                 color: "text",
@@ -350,7 +352,7 @@ function openRolesAndUsersPermissionsModal(entries: PermissionEntry[], header: s
         for (const member of members) {
             const id = member.user?.id ?? member.user_id;
             const entry = missing.get(id);
-            const name = member.user?.username || member.nick;
+            const name = uniqueUsername(member.user) || member.nick;
             if (!entry || !name) continue;
             missing.delete(id);
             entry.name = name;
@@ -484,7 +486,7 @@ async function showPermissions(event: Equicord.UiClickEvent, scope: "guild" | "c
             }
             const cachedMember = members.get(item.id);
             const u = UserStore.getUser(item.id) ?? cachedMember?.user;
-            const label = u?.username
+            const label = uniqueUsername(u)
                 ?? cachedMember?.nick
                 ?? "Unknown User";
             const entry: PermissionEntry = {

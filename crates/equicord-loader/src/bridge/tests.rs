@@ -40805,7 +40805,7 @@ fn permission_rows_refresh_only_requested_members_in_the_open_guild() {
                 equicord.storage.set("requests",[...(equicord.storage.get("requests")??[]),[op,data]]);
             }},
             stores:{...equicord.stores,
-                guild:()=>({id:"10",roles:[{id:"10",position:0}],members:[{user:{id:"12",username:"Cached"}}]}),
+                guild:()=>({id:"10",roles:[{id:"10",position:0}],members:[{user:{id:"12",username:"Cached",discriminator:"1234"}}]}),
                 channel:()=>({guild_id:"10",permission_overwrites:["12","13","14"].map(id=>({id,type:1,allow:"4",deny:"0"}))}),
                 user:()=>null,
             },
@@ -40835,8 +40835,8 @@ fn permission_rows_refresh_only_requested_members_in_the_open_guild() {
         r#"{"guild_id":"20","members":[{"user":{"id":"13","username":"Wrong"}}]}"#,
     );
     assert!(rig.storage(plugin)["names"].is_null());
-    rig.after("GUILD_MEMBERS_CHUNK",r#"{"guild_id":"10","members":[{"user":{"id":"12","username":"Unexpected"}},{"user":{"id":"13","username":"Alice"}}]}"#);
-    let expected = json!(["Cached", "Alice", "Unknown User"]);
+    rig.after("GUILD_MEMBERS_CHUNK",r#"{"guild_id":"10","members":[{"user":{"id":"12","username":"Unexpected"}},{"user":{"id":"13","username":"Alice","discriminator":"0001"}}]}"#);
+    let expected = json!(["Cached#1234", "Alice#0001", "Unknown User"]);
     assert_eq!(rig.storage(plugin)["names"], expected);
     rig.after("test:close", "{}");
     rig.after(
