@@ -377,6 +377,12 @@ definePlugin({
             guildSounds.delete(data.id);
             refreshVoice(data);
         },
+        CHANNEL_DELETE({ id }) {
+            if (id === currentVoiceChannel) updateVoice();
+        },
+        CALL_DELETE({ channel_id }) {
+            if (channel_id === currentVoiceChannel) updateVoice();
+        },
         READY(data: { user?: { id?: string; }; guilds?: SoundList[]; }) {
             guildSounds.clear();
             for (const guild of data.guilds ?? []) recordSounds(guild);

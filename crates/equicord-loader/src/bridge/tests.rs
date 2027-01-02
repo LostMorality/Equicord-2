@@ -12963,6 +12963,25 @@ fn exit_sounds_waits_for_playback_and_cancels_stale_disconnects() {
     rig.after("test:finish", "{}");
     rig.pump();
     assert_eq!(rig.storage(plugin)["sent"], json!([frame, frame]));
+    for (event, payload) in [
+        ("CHANNEL_DELETE", r#"{"id":"11"}"#),
+        ("CALL_DELETE", r#"{"channel_id":"11"}"#),
+    ] {
+        rig.after("VOICE_STATE_UPDATE", join);
+        rig.after("CHANNEL_DELETE", r#"{"id":"22"}"#);
+        assert!(matches!(
+            rig.before("equicord:out:VOICE_STATE_UPDATE", leave),
+            Some(Verdict::Drop)
+        ));
+        rig.after(event, payload);
+        rig.after("test:finish", "{}");
+        rig.pump();
+        assert_eq!(rig.storage(plugin)["sent"], json!([frame, frame]), "{event}");
+        assert!(!matches!(
+            rig.before("equicord:out:VOICE_STATE_UPDATE", leave),
+            Some(Verdict::Drop)
+        ));
+    }
     state::reset();
     rig.disable(plugin);
     settings_model::remove("plugins.ExitSounds.soundId");
