@@ -15485,6 +15485,65 @@ fn linked_previews_follow_channel_renames_and_disappear_on_deletion() {
 }
 
 #[test]
+fn linked_previews_recheck_visibility_when_roles_change() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"100000000000000001",
+        "roles":[{"id":"100000000000000001","permissions":"0"},{"id":"2","permissions":"1024"}],
+        "members":[{"user":{"id":"848339671629299742"},"roles":["2"]}],
+        "channels":[{"id":"100000000000000010","type":0,"name":"news"}]}]}"#,
+    );
+    state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"100000000000000010","id":"100000000000000101","author":{"id":"1","username":"nobody"},"content":"Note"}"#,
+    );
+    rig.builtin("MessageLinkEmbeds");
+    rig.builtin("MessageLinkTooltip");
+    rig.message_accessory(
+        "MessageLinkEmbeds",
+        11,
+        12,
+        json!({"author":{"id":"1"},"content":"https://discord.com/channels/100000000000000001/100000000000000010/100000000000000101"}),
+    );
+    let visible = || {
+        let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
+        crate::plugin_api::message_accessories::resolve(11, 12, entries, || None)
+            .into_iter()
+            .filter(|child| child.entry.is_some())
+            .count()
+    };
+    assert_eq!(visible(), 2);
+    for (event, data, count) in [
+        (
+            "GUILD_ROLE_UPDATE",
+            r#"{"guild_id":"100000000000000001","role":{"id":"2","permissions":"0"}}"#,
+            0,
+        ),
+        (
+            "GUILD_ROLE_UPDATE",
+            r#"{"guild_id":"100000000000000001","role":{"id":"2","permissions":"1024"}}"#,
+            2,
+        ),
+        (
+            "GUILD_MEMBER_UPDATE",
+            r#"{"guild_id":"100000000000000001","user":{"id":"848339671629299742"},"roles":[]}"#,
+            0,
+        ),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        visible();
+        rig.pump();
+        assert_eq!(visible(), count, "{event}");
+    }
+    state::reset();
+}
+
+#[test]
 fn linked_previews_show_the_source_channels_icon_in_both_modes() {
     use crate::api::state;
 
