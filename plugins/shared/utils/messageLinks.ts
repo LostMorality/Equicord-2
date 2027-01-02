@@ -39,6 +39,7 @@ export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
         CHANNEL_UPDATE: refresh,
         CHANNEL_DELETE: refresh,
         THREAD_UPDATE: refresh,
+        THREAD_LIST_SYNC: refreshGuild,
         THREAD_DELETE: refresh,
         GUILD_CREATE: refresh,
         GUILD_UPDATE: refresh,

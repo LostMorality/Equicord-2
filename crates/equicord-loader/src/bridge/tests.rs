@@ -8476,6 +8476,10 @@ fn ping_notifications_follow_thread_renames_and_deletions() {
     rig.after("MESSAGE_CREATE", message);
     for (event, data) in [
         ("THREAD_UPDATE", r#"{"guild_id":"10","id":"11","name":"new"}"#),
+        (
+            "THREAD_LIST_SYNC",
+            r#"{"guild_id":"10","threads":[{"id":"11","name":"synced"}]}"#,
+        ),
         ("THREAD_DELETE", r#"{"guild_id":"10","id":"11"}"#),
     ] {
         state::ingest(event, data);
@@ -8485,7 +8489,7 @@ fn ping_notifications_follow_thread_renames_and_deletions() {
     CARDS.store(false, Ordering::Relaxed);
     assert_eq!(
         card::drain().into_iter().map(|card| card.title).collect::<Vec<_>>(),
-        ["NOBODY IN OLD", "NOBODY IN NEW"]
+        ["NOBODY IN OLD", "NOBODY IN NEW", "NOBODY IN SYNCED"]
     );
     state::reset();
 }
@@ -15703,6 +15707,18 @@ fn linked_previews_recheck_visibility_when_roles_or_parent_permissions_change() 
             .count()
     };
     assert_eq!(visible(), 2);
+    let sync = r#"{"guild_id":"100000000000000001","threads":[{"id":"100000000000000010","name":"revised"}]}"#;
+    state::ingest("THREAD_LIST_SYNC", sync);
+    rig.after("THREAD_LIST_SYNC", sync);
+    visible();
+    rig.pump();
+    let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
+    assert!(
+        crate::plugin_api::message_accessories::resolve(11, 12, entries, || None)
+            .into_iter()
+            .filter_map(|child| child.entry)
+            .any(|entry| entry.meta["node"].to_string().contains("revised"))
+    );
     for (event, data, count) in [
         (
             "CHANNEL_UPDATE",

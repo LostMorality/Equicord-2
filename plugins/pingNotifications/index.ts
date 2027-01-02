@@ -254,6 +254,11 @@ definePlugin({
         CHANNEL_RECIPIENT_REMOVE: refreshRecipients,
         THREAD_CREATE: updateChannel,
         THREAD_UPDATE: updateChannel,
+        THREAD_LIST_SYNC({ guild_id, threads }) {
+            if (Array.isArray(threads)) {
+                for (const thread of threads) recordChannel(thread, guild_id);
+            }
+        },
         CHANNEL_DELETE: removeChannel,
         THREAD_DELETE: removeChannel,
         GUILD_CREATE(g: { id?: string; channels?: Record<string, any>[] }) {
