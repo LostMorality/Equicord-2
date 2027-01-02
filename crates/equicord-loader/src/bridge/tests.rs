@@ -8052,6 +8052,11 @@ fn tone_indicators_render_cached_rows_and_refresh_custom_meanings() {
             "**/jk /srs** __really /g__ ~~/j only~~ ||/s /hj||",
             ["/jk", "/srs", "/g", "/j"],
         ),
+        (
+            105,
+            "**__/jk__** _~~/srs~~_ __**really /g**__ **~~_/j_~~** ||/s||",
+            ["/jk", "/srs", "/g", "/j"],
+        ),
     ] {
         let row = rig.message_accessory(plugin, 101, id, json!({"content":content}));
         let codes: Vec<_> = row["children"]

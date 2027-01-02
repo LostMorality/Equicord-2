@@ -118,9 +118,12 @@ definePlugin({
         const content = message.content;
         const prefix = settings.store.prefix || "/";
         if (typeof content !== "string" || !content.includes(prefix)) return null;
-        const text = content
-            .replace(CODE_OR_SPOILER, " ")
-            .replace(/(^|\s)(\*{1,3}|_{1,2}|~~)(\S[^\r\n]*?)(?<!\s)\2(?=\s|$|[.!?,;:])/g, "$1$3");
+        let text = content.replace(CODE_OR_SPOILER, " ");
+        for (let depth = 0; depth < 4; depth++) {
+            const plain = text.replace(/(^|\s)(\*{1,3}|_{1,2}|~~)(\S[^\r\n]*?)(?<!\s)\2(?=\s|$|[.!?,;:])/g, "$1$3");
+            if (plain === text) break;
+            text = plain;
+        }
         const custom = getCustomIndicators();
         const seen = new Set<string>();
         const children: Equicord.UiNode[] = [];
