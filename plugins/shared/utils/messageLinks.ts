@@ -4,6 +4,7 @@ import { PermissionsBits } from "@utils/constants";
 
 interface LinkTarget {
     channelId: string;
+    parentId?: string;
     guildId?: string;
     sources: Set<string>;
 }
@@ -13,7 +14,7 @@ export function linkedChannelEvents(targets: Map<string, LinkTarget>) {
         if (!id) return;
         const sources = new Set<string>();
         for (const [key, target] of targets) {
-            if (target.channelId !== id && target.guildId !== id) continue;
+            if (target.channelId !== id && target.guildId !== id && target.parentId !== id) continue;
             if (event.endsWith("_DELETE")) targets.delete(key);
             for (const source of target.sources) sources.add(source);
         }

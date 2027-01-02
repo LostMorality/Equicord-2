@@ -25,6 +25,7 @@ interface CachedLinkedMsg {
     images: Map<string, { width: number; height: number }>;
     guildId: string;
     channelId: string;
+    parentId?: string;
     messageId: string;
     authorId?: string;
     attachmentsCount: number;
@@ -304,7 +305,9 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
             });
             continue;
         }
-        if (!linkedChannel(channel) || !isAllowed(entry.guildId, channel, authorId)) continue;
+        const source = linkedChannel(channel);
+        if (!source || !isAllowed(entry.guildId, channel, authorId)) continue;
+        entry.parentId = source.parent_id;
         if (entry.sources.size >= MAX_CACHE) entry.sources.delete(entry.sources.values().next().value!);
         entry.sources.add(ancestors[0]);
         const compact = isCompact(entry);

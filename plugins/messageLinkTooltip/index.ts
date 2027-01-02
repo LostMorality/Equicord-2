@@ -9,6 +9,7 @@ import definePlugin, { OptionType } from "@utils/types";
 
 interface Target {
     channelId: string;
+    parentId?: string;
     guildId?: string;
     sources: Set<string>;
     pending?: boolean;
@@ -101,6 +102,7 @@ definePlugin({
                     target = { channelId: channel, guildId: source?.guild_id, sources: new Set() };
                     targets.set(id, target);
                 }
+                target.parentId = source?.parent_id;
                 if (target.sources.size >= 300) target.sources.delete(target.sources.values().next().value!);
                 target.sources.add(messageId);
                 const msg = MessageStore.getMessage(channel, id) ?? target.preview ?? attached;

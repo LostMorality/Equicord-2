@@ -15485,7 +15485,7 @@ fn linked_previews_follow_channel_renames_and_disappear_on_deletion() {
 }
 
 #[test]
-fn linked_previews_recheck_visibility_when_roles_change() {
+fn linked_previews_recheck_visibility_when_roles_or_parent_permissions_change() {
     use crate::api::state;
 
     let mut rig = Rig::new();
@@ -15495,7 +15495,8 @@ fn linked_previews_recheck_visibility_when_roles_change() {
         r#"{"user":{"id":"848339671629299742"},"guilds":[{"id":"100000000000000001",
         "roles":[{"id":"100000000000000001","permissions":"0"},{"id":"2","permissions":"1024"}],
         "members":[{"user":{"id":"848339671629299742"},"roles":["2"]}],
-        "channels":[{"id":"100000000000000010","type":0,"name":"news"}]}]}"#,
+        "channels":[{"id":"100000000000000009","type":0,"name":"news"}],
+        "threads":[{"id":"100000000000000010","type":11,"name":"notes","parent_id":"100000000000000009"}]}]}"#,
     );
     state::ingest(
         "MESSAGE_CREATE",
@@ -15519,6 +15520,16 @@ fn linked_previews_recheck_visibility_when_roles_change() {
     assert_eq!(visible(), 2);
     for (event, data, count) in [
         (
+            "CHANNEL_UPDATE",
+            r#"{"id":"100000000000000009","permission_overwrites":[{"id":"100000000000000001","deny":"1024"}]}"#,
+            0,
+        ),
+        (
+            "CHANNEL_UPDATE",
+            r#"{"id":"100000000000000009","permission_overwrites":[]}"#,
+            2,
+        ),
+        (
             "GUILD_ROLE_UPDATE",
             r#"{"guild_id":"100000000000000001","role":{"id":"2","permissions":"0"}}"#,
             0,
@@ -15532,6 +15543,21 @@ fn linked_previews_recheck_visibility_when_roles_change() {
             "GUILD_MEMBER_UPDATE",
             r#"{"guild_id":"100000000000000001","user":{"id":"848339671629299742"},"roles":[]}"#,
             0,
+        ),
+        (
+            "GUILD_MEMBERS_CHUNK",
+            r#"{"guild_id":"100000000000000001","members":[{"user":{"id":"848339671629299742"},"roles":["2"]}]}"#,
+            2,
+        ),
+        (
+            "GUILD_ROLE_DELETE",
+            r#"{"guild_id":"100000000000000001","role_id":"2"}"#,
+            0,
+        ),
+        (
+            "GUILD_ROLE_CREATE",
+            r#"{"guild_id":"100000000000000001","role":{"id":"2","permissions":"1024"}}"#,
+            2,
         ),
     ] {
         state::ingest(event, data);
