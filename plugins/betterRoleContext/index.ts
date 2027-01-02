@@ -3,6 +3,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, UserStore } from "@api/Stores";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, PermissionsBits } from "@utils/constants";
+import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
 import { openModal } from "@utils/modal";
 import { formatRoleColor, getRoleMemberIds, viewRoleIcon } from "@utils/roleContext";
 import definePlugin, { OptionType } from "@utils/types";
@@ -42,6 +43,7 @@ definePlugin({
     authors: [Devs.Ven, Devs.goodbee, Devs.nightmaresan],
     isVencord: true,
     settings,
+    gateway: memberRoleEvents(),
 
     start() {
         cleanups.push(
@@ -111,7 +113,17 @@ definePlugin({
                                 }
                             }
 
-                            ids = await getRoleMemberIds(target.guildId, target.role.id) ?? ids;
+                            const loaded = await getRoleMemberIds(target.guildId, target.role.id);
+                            if (loaded) ids = loaded;
+                            else {
+                                const prefix = target.guildId + ":";
+                                for (const [key, roles] of memberRoles) {
+                                    if (!key.startsWith(prefix)) continue;
+                                    const id = key.slice(prefix.length);
+                                    if (roles && (target.role.id === target.guildId || roles.includes(target.role.id))) ids.add(id);
+                                    else ids.delete(id);
+                                }
+                            }
 
                             const rows = [...ids].sort((a, b) => (names.get(a) ?? a).localeCompare(names.get(b) ?? b));
                             const pageSize = 50;
@@ -157,6 +169,7 @@ definePlugin({
     },
 
     stop() {
+        memberRoles.clear();
         while (cleanups.length) cleanups.pop()?.();
     },
 });

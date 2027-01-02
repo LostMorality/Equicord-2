@@ -35739,11 +35739,7 @@ fn role_members_use_the_server_list_and_fall_back_to_cached_roles_on_error() {
         .to_string(),
     );
     rig.builtin("BetterRoleContext");
-    for (status, ids, expected) in [
-        (200, json!(["400", "400"]), Some(("400", "Local"))),
-        (200, json!([]), None),
-        (403, json!([]), Some(("300", "Old"))),
-    ] {
+    let check = |rig: &mut Rig, status, ids: Value, expected: Option<(&str, &str)>| {
         rest::set_test_mock(Some(move |_: &Value| {
             let text = ids.to_string();
             Ok(rest::Response {
@@ -35774,7 +35770,18 @@ fn role_members_use_the_server_list_and_fall_back_to_cached_roles_on_error() {
         } else {
             assert_eq!(body["text"], "No members found.");
         }
-    }
+    };
+    check(&mut rig, 200, json!(["400", "400"]), Some(("400", "Local")));
+    check(&mut rig, 200, json!([]), None);
+    check(&mut rig, 403, json!([]), Some(("300", "Old")));
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"100","updated_members":[{"user_id":"300","roles":[]},{"user_id":"400","roles":["200"]}]}"#,
+    );
+    check(&mut rig, 403, json!([]), Some(("400", "Local")));
+    check(&mut rig, 200, json!([]), None);
+    rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"100","user":{"id":"400"}}"#);
+    check(&mut rig, 403, json!([]), None);
     rig.disable("BetterRoleContext");
     state::reset();
 }
