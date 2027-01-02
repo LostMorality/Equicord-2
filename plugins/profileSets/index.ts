@@ -7,6 +7,7 @@ import { registerStyle } from "@api/Styles";
 import { getUserSettingLazy } from "@api/UserSettings";
 import { EquicordDevs } from "@utils/constants";
 import { copyToClipboard } from "@utils/clipboard";
+import { defaultAvatarIndex } from "@utils/mentionAccessory";
 import { showToast } from "@utils/native";
 import { openModal } from "@utils/modal";
 import definePlugin, { OptionType } from "@utils/types";
@@ -248,6 +249,7 @@ function openPresets() {
                 (src.startsWith("data:image/png;base64,") && src.length <= 512 * 1024 + 22)
                 || (src.startsWith("data:image/webp;base64,") && src.length <= 2 * 1024 * 1024 + 23)
             ) ? src : null;
+            if (!src) preview = `https://cdn.discordapp.com/embed/avatars/${defaultAvatarIndex(id)}.png`;
             if (handle && typeof src === "string" && src.startsWith(gifPrefix) && src.length <= maxGifLength) {
                 if (gifData !== src) {
                     gifData = src;

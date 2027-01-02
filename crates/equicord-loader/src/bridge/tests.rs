@@ -30760,7 +30760,8 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
                         plugin.toolboxActions["Open Profile Sets"]();
                         equicord.storage.set("reopened", equicord.storage.get("preview"));
                         await panel.onAction("section:server");
-                        await panel.onAction("save");
+                        equicord.storage.set("defaultPreview", equicord.storage.get("preview"));
+                        await panel.onAction("update");
                     }});
                 },
                 userSettings: {...equicord.userSettings, getSetting(group, key) {
@@ -30795,7 +30796,9 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
                         update({body}) { equicord.storage.set("preview", body); }
                     };
                 }}},
-                dataStore: {...equicord.dataStore, async get() { return []; },
+                dataStore: {...equicord.dataStore, async get(key) {
+                    return key === "ProfilePresets_v2_Server:30" ? [{name:"Local", avatarDataUrl:null}] : [];
+                },
                     async set(key, items) { equicord.storage.set(key, items[0]); }}
             });
             "#,
@@ -30820,6 +30823,9 @@ fn profile_sets_keep_server_names_and_cosmetics_separate_from_the_main_profile()
     assert_eq!(avatar["size"], 56);
     assert_eq!(stored["gifBytes"], json!([1, 3, 4, 5]));
     assert_eq!(stored["reopened"]["children"][3]["text"], "Main\nGlobal");
+    let default_avatar = &stored["defaultPreview"]["children"][3]["children"][0];
+    assert_eq!(default_avatar["src"], "https://cdn.discordapp.com/embed/avatars/0.png");
+    assert_eq!(default_avatar["size"], 56);
     let preview = &stored["preview"]["children"][3]["children"];
     assert_eq!(preview[0]["type"], "image");
     assert_eq!(preview[0]["src"], server["avatarDataUrl"]);
