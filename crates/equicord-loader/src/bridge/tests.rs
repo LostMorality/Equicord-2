@@ -21787,6 +21787,91 @@ fn pronouns_use_cached_guild_profiles_for_history_and_skip_bots_and_self() {
 }
 
 #[test]
+fn pronouns_load_profiles_once_per_server_with_an_opt_in_delay() {
+    use crate::plugin_api::extensions::visible_for_slot;
+    use crate::plugin_api::message_accessories::{DECORATION, resolve_nodes};
+
+    let mut rig = Rig::new();
+    let plugin = "UserMessagesPronouns";
+    let enabled = "plugins.UserMessagesPronouns.autoLoad";
+    settings_model::set("plugins.UserMessagesPronouns.enabled", true);
+    settings_model::put("plugins.UserMessagesPronouns.autoLoadDelay", json!(10));
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name UserMessagesPronouns\n"))
+        .unwrap();
+    rig.load(
+        plugin,
+        &[
+            r#"
+            let next;
+            const calls = [];
+            equicord.gateway.on("test:tick", () => next());
+            ((equicord, setTimeout) => {
+            "#,
+            code,
+            r#"
+            })({...equicord,
+                stores: {...equicord.stores, profilePronouns: () => ({})},
+                RestAPI: { async get({url, query}) {
+                    calls.push([url, query.guild_id]);
+                    equicord.storage.set("calls", calls);
+                    if (query.guild_id === "20") throw {status:429};
+                    return {body:{user:{id:"1"},user_profile:{pronouns:"They"},
+                        guild_member_profile:{pronouns:"She"}}};
+                }}
+            }, (fn, ms) => { next = fn; equicord.storage.set("delay", ms); return 1; });
+            "#,
+        ]
+        .concat(),
+    );
+    rig.after("READY", r#"{"user":{"id":"100"}}"#);
+    let render = |id| resolve_nodes(DECORATION, 901, id, visible_for_slot(DECORATION));
+    for (id, guild) in [(902, "10"), (903, "10"), (904, "20"), (905, "30")] {
+        crate::api::state::ingest(
+            "MESSAGE_CREATE",
+            &json!({"channel_id":"901","id":id.to_string(),"guild_id":guild,"author":{"id":"1"}}).to_string(),
+        );
+    }
+    render(902);
+    rig.pump();
+    assert!(rig.storage(plugin)["calls"].is_null());
+    settings_model::set(enabled, true);
+    rig.engine.handle(Task::Setting(enabled.to_owned()));
+    for id in 902..=904 {
+        render(id);
+        rig.pump();
+    }
+    assert_eq!(rig.storage(plugin)["calls"], json!([["/users/1/profile", "10"]]));
+    assert_eq!(rig.storage(plugin)["delay"], 10000);
+    assert_eq!(render(903)[0].meta["node"]["text"], "• she");
+    assert_eq!(render(904)[0].meta["node"]["text"], "• they");
+    rig.after("test:tick", "{}");
+    assert_eq!(rig.storage(plugin)["calls"][1], json!(["/users/1/profile", "20"]));
+    assert_eq!(rig.storage(plugin)["delay"], 70000);
+    render(905);
+    rig.pump();
+    settings_model::set(enabled, false);
+    rig.engine.handle(Task::Setting(enabled.to_owned()));
+    rig.after("test:tick", "{}");
+    assert_eq!(rig.storage(plugin)["calls"].as_array().unwrap().len(), 2);
+    settings_model::set(enabled, true);
+    rig.engine.handle(Task::Setting(enabled.to_owned()));
+    rig.after("READY", r#"{"user":{"id":"100"}}"#);
+    crate::plugin_api::message_accessories::refresh_decorations(None);
+    render(902);
+    rig.pump();
+    assert_eq!(render(902)[0].meta["node"]["text"], "• she");
+    assert_eq!(rig.storage(plugin)["calls"].as_array().unwrap().len(), 2);
+    rig.after("READY", r#"{"user":{"id":"101"}}"#);
+    crate::plugin_api::message_accessories::refresh_decorations(None);
+    render(902);
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["calls"][2], json!(["/users/1/profile", "10"]));
+    crate::api::state::reset();
+}
+
+#[test]
 fn pin_icon_renders_for_cached_history_without_gateway_events() {
     use crate::plugin_api::extensions::visible_for_slot;
     use crate::plugin_api::message_accessories::{DECORATION, resolve_nodes};
