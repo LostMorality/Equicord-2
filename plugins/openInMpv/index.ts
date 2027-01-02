@@ -2,6 +2,7 @@ import { findGroupChildrenByChildId, NavContextMenuPatchCallback } from "@api/Co
 import { definePluginSettings } from "@api/Settings";
 import { MessageStore, SelectedChannelStore } from "@api/Stores";
 import { EquicordDevs } from "@utils/constants";
+import { componentPreview } from "@utils/inlineMarkdown";
 import { openModal } from "@utils/modal";
 import { showToast, spawnMpv } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -38,7 +39,10 @@ function discordMediaUrl(value: unknown): string | undefined {
 function videos(message: Record<string, any> | undefined, attachmentId?: string) {
     const results = new Map<string, string>();
     if (!message) return results;
-    const attachments: Record<string, any>[] = Array.isArray(message.attachments) ? message.attachments : [];
+    const source = message.message_snapshots?.[0]?.message ?? message;
+    const components = componentPreview(source);
+    const attachments: Record<string, any>[] = components ? [...components.files, ...components.media]
+        : Array.isArray(source.attachments) ? source.attachments : [];
     for (const attachment of attachments) {
         if (attachmentId && attachment.id !== attachmentId) continue;
         const original = discordMediaUrl(attachment.url);
@@ -47,8 +51,8 @@ function videos(message: Record<string, any> | undefined, attachmentId?: string)
             ?? (/^video\//.test(attachment.content_type ?? "") ? original ?? proxy : undefined);
         if (url) results.set(url, attachment.filename || "Video " + (results.size + 1));
     }
-    if (attachmentId) return results;
-    for (const embed of message.embeds ?? []) {
+    if (attachmentId || components) return results;
+    for (const embed of source.embeds ?? []) {
         if (embed.type === "gifv") continue;
         const url = discordMediaUrl(embed.video?.proxy_url) ?? discordMediaUrl(embed.video?.url);
         if (url && !results.has(url)) results.set(url, embed.title || "Video " + (results.size + 1));
@@ -70,7 +74,7 @@ function contextMenuPatch(groupId: string): NavContextMenuPatchCallback {
         if (!channelId || emojiId) return;
         if (!messageId && attachmentId) {
             messageId = MessageStore.getMessages(channelId).find(msg =>
-                msg.attachments?.some((file: { id: string; }) => file.id === attachmentId)
+                (msg.message_snapshots?.[0]?.message ?? msg).attachments?.some((file: { id: string; }) => file.id === attachmentId)
             )?.id;
         }
         if (!messageId) return;

@@ -26817,6 +26817,33 @@ fn mpv_popover_picks_only_current_discord_videos() {
     state::ingest("MESSAGE_UPDATE", r#"{"id":"60","channel_id":"20","embeds":[]}"#);
     rig.click("context_menu", name, "open-in-mpv", json!({"target":"image-context"}));
     assert_eq!(rig.storage(name)["urls"], json!([first, second, second]));
+    let forwarded = json!({
+        "flags":32768,
+        "attachments":[
+            {"id":"1","url":first,"filename":"first.webm"},
+            {"id":"2","url":"https://cdn.discordapp.com/unlisted.mp4"},
+            {"id":"3","url":"https://cdn.discordapp.com/hidden.mp4"}
+        ],
+        "components":[
+            {"type":13,"file":{"attachment_id":"1"}},
+            {"type":12,"items":[
+                {"media":{"url":"https://example.org/movie","proxy_url":second}},
+                {"media":{"attachment_id":"3"},"spoiler":true},
+                {"media":{"url":"https://example.org/external.mov"}}
+            ]}
+        ]
+    });
+    state::ingest(
+        "MESSAGE_CREATE",
+        &json!({"channel_id":"20","id":"61","message_snapshots":[{"message":forwarded}]}).to_string(),
+    );
+    resolve_nodes(POPOVER, 20, 61, visible_for_slot(POPOVER));
+    rig.pump();
+    assert_eq!(resolve_nodes(POPOVER, 20, 61, visible_for_slot(POPOVER)).len(), 1);
+    rig.click(POPOVER, name, name, json!({"channelId":"20","messageId":"61"}));
+    assert_eq!(rig.storage(name)["picker"]["children"].as_array().unwrap().len(), 2);
+    rig.after("test:pick", r#""1""#);
+    assert_eq!(rig.storage(name)["urls"], json!([first, second, second, second]));
     rig.disable(name);
     state::reset();
 }

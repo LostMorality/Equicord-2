@@ -100,7 +100,7 @@ export function componentPreview(message: Record<string, any>) {
     const pending = Array.isArray(message.components) ? message.components.slice(0, 40).reverse() : [];
     const text: string[] = [];
     const media: Record<string, any>[] = [];
-    const files: string[] = [];
+    const files: Record<string, any>[] = [];
     const attachments = new Map<string, Record<string, any>>();
     if (Array.isArray(message.attachments)) {
         for (const file of message.attachments) {
@@ -133,7 +133,7 @@ export function componentPreview(message: Record<string, any>) {
                 }
                 if (!file) continue;
                 if (component.type !== 13) media.push(file);
-                else if (typeof file.filename === "string") files.push(file.filename);
+                else if (typeof file.filename === "string") files.push(file);
             }
         }
     }
@@ -144,7 +144,7 @@ export function messagePreview(message: Record<string, any>): string {
     const components = componentPreview(message);
     if (components) {
         const text = components.text.map(content => inlineReply({ ...message, content })).join("\n");
-        return text || components.files[0] || components.media[0]?.filename || (components.spoiler ? "[spoiler]" : "");
+        return text || components.files[0]?.filename || components.media[0]?.filename || (components.spoiler ? "[spoiler]" : "");
     }
     const text = inlineReply(message);
     if (text) return text;

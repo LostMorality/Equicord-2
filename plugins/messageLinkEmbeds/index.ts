@@ -114,7 +114,7 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
             : undefined,
         content: previewText(msg.content),
         componentText,
-        componentFiles: components?.files,
+        componentFiles: components?.files.map(file => file.filename),
         embedText,
         mentions: Array.isArray(msg.mentions) ? msg.mentions : [],
         timestamp: typeof msg.timestamp === "string" ? msg.timestamp : undefined,
