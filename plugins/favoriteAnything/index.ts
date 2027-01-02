@@ -192,9 +192,8 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
         found.push(entry);
     };
 
-    for (const a of msg.attachments ?? []) {
-        if (attachmentId && String(a?.id) !== attachmentId) continue;
-        if (!a || (a.flags & IS_ANIMATED) || isAnimated(a)) continue;
+    function addAttachment(a: Record<string, any>) {
+        if (!a || (a.flags & IS_ANIMATED) || isAnimated(a)) return;
         const file = !/^(?:image|video)\//.test(a?.content_type ?? "") && !/\.(?:avif|jpe?g|png|webp|webm|mp4)$/i.test(a?.filename);
         add(a?.url || a?.proxy_url, a?.filename, {
             attachmentId: file ? a?.id : undefined,
@@ -207,6 +206,9 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
             contentType: typeof a?.content_type === "string" ? a.content_type : undefined,
             preview: a?.proxy_url ?? a?.placeholder_url,
         });
+    }
+    for (const a of msg.attachments ?? []) {
+        if (!attachmentId || String(a?.id) === attachmentId) addAttachment(a);
     }
     if (attachmentId) return found;
     for (const e of msg.embeds ?? []) {
@@ -249,8 +251,8 @@ function extractEntries(rawMsg: Record<string, any> | undefined, attachmentId?: 
         for (const c of nodes) {
             if (!c || typeof c !== "object") continue;
             // Components V2 File (type 13) / Media Gallery (type 12)
-            if (c.file?.url && !isAnimated(c.file)) add(c.file.url, c.name || c.file.filename, {
-                attachmentId: c.id, size: c.size, contentType: c.file.content_type, description: c.description,
+            if (c.file?.url) addAttachment({
+                ...c.file, id: c.id, filename: c.name || c.file.filename, size: c.size, description: c.description,
             });
             if (c.media?.url && !isAnimated(c.media)) add(c.media.url, c.description, {
                 preview: c.media.proxy_url, width: c.media.width, height: c.media.height,

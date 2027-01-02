@@ -29648,11 +29648,14 @@ fn favorite_anything_stars_only_the_selected_forwarded_media() {
             {"media":{"url":"https://example.invalid/animated.webp","srcIsAnimated":true}},
             {"media":{"url":"https://example.invalid/still.png","content_type":"image/png"}}
         ]},
-        {"type":13,"file":{"url":"https://example.invalid/original","proxy_url":"https://example.invalid/file.gif"}}
+        {"type":13,"file":{"url":"https://example.invalid/original","proxy_url":"https://example.invalid/file.gif"}},
+        {"type":13,"id":7,"name":"movie.mp4","file":{"url":"https://example.invalid/movie.mp4",
+            "content_type":"video/mp4","proxy_url":"https://example.invalid/movie-preview.mp4","width":400,"height":180}},
+        {"type":13,"id":8,"name":"picture.png","file":{"url":"https://example.invalid/picture.png","content_type":"image/png"}}
     ]}}]});
     let node = rig.message_accessory(plugin, 31, 32, message.clone());
     assert_valid_ui_node(&node, plugin);
-    assert_eq!(node["children"].as_array().unwrap().len(), 5);
+    assert_eq!(node["children"].as_array().unwrap().len(), 7);
     assert_eq!(node["children"][4]["label"], "still.png");
     let plain = rig.message_accessory(
         plugin,
@@ -29674,6 +29677,10 @@ fn favorite_anything_stars_only_the_selected_forwarded_media() {
         (2, false, "watch", "poster.png", 1),
         (4, true, "still.png", "still.png", 1),
         (4, false, "still.png", "still.png", 1),
+        (5, true, "movie.mp4", "movie-preview.mp4", 2),
+        (5, false, "movie.mp4", "movie-preview.mp4", 2),
+        (6, true, "picture.png", "picture.png", 1),
+        (6, false, "picture.png", "picture.png", 1),
         (3, true, "clip.mp4", "video.webm", 2),
     ] {
         let row = rig.message_accessory(plugin, 31, 32, message.clone());
@@ -29692,7 +29699,7 @@ fn favorite_anything_stars_only_the_selected_forwarded_media() {
         if selected {
             assert_eq!(changed["format"], format);
             assert_eq!(changed["src"], format!("https://example.invalid/{src}"));
-            if index == 1 {
+            if matches!(index, 1 | 5) {
                 assert_eq!(changed["width"], 400);
                 assert_eq!(changed["height"], 180);
             }
