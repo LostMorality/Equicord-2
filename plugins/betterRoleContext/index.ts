@@ -5,7 +5,7 @@ import { copyToClipboard } from "@utils/clipboard";
 import { Devs, PermissionsBits } from "@utils/constants";
 import { memberRoles } from "@utils/memberRoles";
 import { openModal } from "@utils/modal";
-import { clearRoleMembers, formatRoleColor, getRoleMemberIds, memberNickname, roleContextEvents, viewRoleIcon } from "@utils/roleContext";
+import { clearRoleMembers, formatRoleColor, getRoleMemberIds, memberNickname, roleContextEvents, roleMemberName, viewRoleIcon } from "@utils/roleContext";
 import definePlugin, { OptionType } from "@utils/types";
 
 const settings = definePluginSettings({
@@ -106,8 +106,7 @@ definePlugin({
                             for (const m of members) {
                                 const uid = String(m?.user?.id ?? m?.user_id ?? "");
                                 if (!uid) continue;
-                                const label = memberNickname(target.guildId, uid, m.nick) || m.user?.global_name || m.user?.username;
-                                if (label) names.set(uid, label);
+                                names.set(uid, roleMemberName(target.guildId, uid, m));
                                 if (String(target.role.id) === target.guildId || (Array.isArray(m.roles) && m.roles.map(String).includes(String(target.role.id)))) {
                                     ids.add(uid);
                                 }

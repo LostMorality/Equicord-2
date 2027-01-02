@@ -9,7 +9,7 @@ import { Devs, PermissionsBits } from "@utils/constants";
 import { uniqueUsername } from "@utils/discord";
 import { memberRoles as currentRoles } from "@utils/memberRoles";
 import { openModal, showAlert } from "@utils/modal";
-import { clearRoleMembers, formatRoleColor, getRoleMemberIds, memberNickname, roleContextEvents, viewRoleIcon } from "@utils/roleContext";
+import { clearRoleMembers, formatRoleColor, getRoleMemberIds, memberNickname, roleContextEvents, roleMemberName, viewRoleIcon } from "@utils/roleContext";
 import definePlugin, { OptionType } from "@utils/types";
 
 const PermissionsSortOrder = {
@@ -317,9 +317,7 @@ function openRolesAndUsersPermissionsModal(entries: PermissionEntry[], header: s
                             { type: "text", text: `${role.name} (${ids.size})`, weight: 600 },
                         ];
                         for (const userId of ids) {
-                            const member = members.get(userId);
-                            const user = member?.user ?? UserStore.getUser(userId);
-                            const name = memberNickname(guildId, userId, member?.nick) || user?.global_name || user?.username || userId;
+                            const name = roleMemberName(guildId, userId, members.get(userId));
                             children.push({ type: "row", align: "center", gap: 8, children: [
                                 { type: "avatar", userId, name, size: 32 },
                                 { type: "user_mention", userId, name },

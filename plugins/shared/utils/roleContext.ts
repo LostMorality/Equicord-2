@@ -1,5 +1,6 @@
 import { RestAPI } from "@api/RestAPI";
 import { Settings } from "@api/Settings";
+import { UserStore } from "@api/Stores";
 import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
 import { openModal } from "@utils/modal";
 import { openExternal } from "@utils/native";
@@ -10,6 +11,13 @@ export const roleContextEvents = memberRoleEvents(undefined, undefined, nickname
 export function memberNickname(guildId: string, userId: string, cached?: string) {
     const key = guildId + ":" + userId;
     return nicknames.has(key) ? nicknames.get(key) : cached;
+}
+
+export function roleMemberName(guildId: string, userId: string, member: Record<string, any>) {
+    const nick = memberNickname(guildId, userId, member?.nick);
+    if (nick) return nick;
+    const user = UserStore.getUser(userId);
+    return user?.global_name || user?.username || member?.user?.global_name || member?.user?.username || userId;
 }
 
 export function clearRoleMembers() {

@@ -38954,6 +38954,12 @@ fn role_members_use_the_server_list_and_fall_back_to_cached_roles_on_error() {
         r#"{"guild_id":"100","user":{"id":"400"},"nick":null}"#,
     );
     check(&mut rig, 403, json!([]), Some(("400", "New")));
+    let rename =
+        r#"{"guild_id":"101","user":{"id":"400","username":"nobody","global_name":"Guest"},"nick":"Elsewhere"}"#;
+    state::ingest("GUILD_MEMBER_UPDATE", rename);
+    rig.after("GUILD_MEMBER_UPDATE", rename);
+    check(&mut rig, 403, json!([]), Some(("400", "Guest")));
+    check(&mut rig, 200, json!(["400"]), Some(("400", "Guest")));
     check(&mut rig, 200, json!([]), None);
     rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"100","user":{"id":"400"}}"#);
     check(&mut rig, 403, json!([]), None);
@@ -45636,7 +45642,7 @@ fn permission_rows_copy_the_clicked_role_or_member_id() {
     assert!(menu.meta["popout"].is_null());
     rest::set_test_mock(Some(|req: &Value| {
         assert_eq!(req["path"], "/guilds/10/roles/11/member-ids");
-        let text = json!(["12", "12"]).to_string();
+        let text = json!(["12", "12", "1"]).to_string();
         Ok(rest::Response {
             status: 200,
             headers: Default::default(),
@@ -45648,11 +45654,19 @@ fn permission_rows_copy_the_clicked_role_or_member_id() {
         "MESSAGE_CREATE",
         r#"{"guild_id":"10","author":{"id":"12"},"member":{"nick":"Renamed"}}"#,
     );
+    state::ingest(
+        "GUILD_MEMBER_ADD",
+        r#"{"guild_id":"10","user":{"id":"1","username":"nobody"}}"#,
+    );
+    let rename = r#"{"guild_id":"20","user":{"id":"1","username":"nobody","global_name":"Guest"},"nick":"Elsewhere"}"#;
+    state::ingest("GUILD_MEMBER_UPDATE", rename);
+    rig.after("GUILD_MEMBER_UPDATE", rename);
     click(&mut rig, "vc-view-role-members");
     rest::clear_test_mock();
     let menu = visible_for_slot("window_menu").pop().unwrap();
     let rows = &menu.meta["popout"]["children"];
-    assert_eq!(rows[0]["text"], "Mod (1)");
+    assert_eq!(rows[0]["text"], "Mod (2)");
+    assert_eq!(rows[2]["children"][1]["name"], "Guest");
     assert_eq!(
         rows[1]["children"][1],
         json!({"type":"user_mention","userId":"12","name":"Renamed"})
