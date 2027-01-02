@@ -11791,12 +11791,14 @@ fn fix_images_quality_updates_history_once_and_keeps_frozen_gifs() {
     let video = json!({"content_type":"video/mp4","proxy_url":image["proxy_url"],"width":320,"height":180});
     let large = json!({"proxy_url":"https://media.discordapp.net/attachments/1/9/a.png","width":4000,"height":2400});
     let pending = json!({"proxy_url":"https://media.discordapp.net/attachments/1/9/b.webp"});
+    let clip = json!({"proxy_url":"https://media.discordapp.net/attachments/1/9/clip.mp4"});
     let mut message = json!({
         "attachments":[image, video],
         "embeds":[{"image":image, "thumbnail":image, "images":[image,large,video,pending]}],
         "components":[{"type":17,"components":[
-            {"type":12,"items":[{"media":image},{"media":video}]},
-            {"type":9,"accessory":{"type":11,"media":image}}
+            {"type":12,"items":[{"media":image},{"media":video},{"media":large},{"media":clip}]},
+            {"type":9,"accessory":{"type":11,"media":image}},
+            {"type":9,"accessory":{"type":11,"media":pending}}
         ]}],
         "message_snapshots":[{"message":{"content":"forward","attachments":[image]}}],
         "referenced_message":{"embeds":[{"image":image}]}
@@ -11828,7 +11830,10 @@ fn fix_images_quality_updates_history_once_and_keeps_frozen_gifs() {
         let components = &patch["components"][0]["components"];
         assert_eq!(components[0]["items"][0]["media"]["proxy_url"], *url);
         assert_eq!(components[0]["items"][1]["media"], video);
+        assert_eq!(components[0]["items"][2]["media"], mosaic[1]);
+        assert_eq!(components[0]["items"][3]["media"], clip);
         assert_eq!(components[1]["accessory"]["media"]["proxy_url"], *url);
+        assert_eq!(components[2]["accessory"]["media"], mosaic[3]);
         assert_eq!(
             url,
             "https://media.discordapp.net/attachments/1/2/pic.gif?animated=false&hm=abc&format=webp&quality=lossless"
