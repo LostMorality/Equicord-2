@@ -13632,7 +13632,7 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
                 ? JSON.stringify([{tagName:"Game", userIds:["1", "2", "3"]},{tagName:"Team", userIds:["1","4"]},
                     {tagName:"Gamers", userIds:["5"]}]) : {}},
             stores: {...equicord.stores,
-                friends: () => [{id:"1"},{id:"4"},{id:"5"}],
+                friends: () => equicord.storage.get("unfriended") ? [{id:"1"}] : [{id:"1"},{id:"4"},{id:"5"}],
                 channels: () => equicord.storage.get("removed") ? [] : [{id:"12",type:1,recipients:[],recipient_ids:["2"]},{id:"13",type:3,recipients:["3"]}],
                 user: id => ({username:"User " + id}),
                 frecency: () => ({})
@@ -13640,6 +13640,7 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
             RestAPI: {post: async () => {equicord.storage.set("requested", true); throw new Error("unexpected DM creation");}},
             native: {...equicord.native, openChannel: id => equicord.storage.set("opened",id)},
             ui: {...equicord.ui, modals:{...equicord.ui.modals, open(opts) {
+                equicord.gateway.on("test:unfriend", () => equicord.storage.set("unfriended", true));
                 Promise.resolve().then(() => opts.onAction("query", "friends &game &TEAM &gam"));
                 return {native:true,close() {
                     equicord.storage.set("closed", (equicord.storage.get("closed") ?? 0) + 1);
@@ -13668,6 +13669,10 @@ fn friend_tags_searches_friends_and_dms_in_the_frequent_switcher() {
     assert!(saved["requested"].is_null());
     assert_eq!(saved["closed"], 2);
     assert_eq!(saved["results"], json!(["dm:1", "dm:4"]));
+    rig.after("test:unfriend", "{}");
+    rig.after("RELATIONSHIP_REMOVE", r#"{"id":"4"}"#);
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["results"], json!(["dm:1"]));
 }
 
 #[test]
@@ -21308,9 +21313,11 @@ fn friend_tags_search_combines_tags_and_limits_results_to_friends_and_dms() {
                 ui: {...equicord.ui, modals: {...equicord.ui.modals, open(opts) {
                     Promise.resolve().then(() => {
                         opts.onAction("find", "&team");
-                        opts.onAction("dm:300");
+                        if (equicord.storage.get("closed") !== 2) opts.onAction("dm:300");
                     });
-                    return {native:true, update(){}, close() {
+                    return {native:true, update({body}) {
+                        equicord.storage.set("rows", body.children.map(row => row.action));
+                    }, close() {
                         equicord.storage.set("closed", (equicord.storage.get("closed") ?? 0) + 1);
                     }};
                 }}}
@@ -21353,6 +21360,19 @@ fn friend_tags_search_combines_tags_and_limits_results_to_friends_and_dms() {
         rig.pump();
         assert_eq!(rig.storage(plugin)["opened"], "400");
         assert_eq!(rig.storage(plugin)["closed"], count);
+    }
+    toolbox_click(owner, "Find Friends by Tag");
+    rig.pump();
+    for (event, data, action) in [
+        ("RELATIONSHIP_REMOVE", r#"{"id":"200"}"#, "dm:200"),
+        ("CHANNEL_DELETE", r#"{"id":"400","type":1}"#, "dm:300"),
+    ] {
+        assert!(rig.storage(plugin)["rows"].to_string().contains(action));
+        crate::api::state::ingest(event, data);
+        rig.after(event, data);
+        rig.pump();
+        let rows = rig.storage(plugin)["rows"].to_string();
+        assert!(!rows.contains(action) && rows.contains("dm:301"), "{rows}");
     }
     assert!(rest.lock().unwrap().is_empty());
 }
