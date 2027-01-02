@@ -4,6 +4,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, MessageStore, UserStore } from "@api/Stores";
 import { Devs } from "@utils/constants";
 import { componentPreview, messageMarkdown } from "@utils/inlineMarkdown";
+import { avatarUrlFor } from "@utils/mentionAccessory";
 import { linkedChannel, messageLinks } from "@utils/messageLinks";
 import { openChannel } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -138,7 +139,7 @@ function storeCachedMessage(entry: CachedLinkedMsg): void {
     messageCache.set(key, entry);
 }
 
-function channelLocationLabel(guildId: string, channelId: string): string {
+function channelLocation(guildId: string, channelId: string) {
     const ch = ChannelStore.getChannel(channelId);
     if (ch?.type === 1) {
         const recipient = ch.recipient_ids?.[0] ?? ch.recipients?.[0];
@@ -147,14 +148,23 @@ function channelLocationLabel(guildId: string, channelId: string): string {
         const member = ch.recipients?.[0];
         const display = user?.global_name === undefined ? member?.global_name : user.global_name;
         const name = display || user?.username || member?.username;
-        return name ? `Direct Message - @${name}` : "Direct Message";
+        return {
+            label: name ? `Direct Message - @${name}` : "Direct Message",
+            src: id && (user || member) ? avatarUrlFor(id, { ...member, ...user }).url : undefined,
+        };
     }
-    if (ch?.type === 3) return ch.name ? `Group DM - ${ch.name}` : "Group DM";
+    if (ch?.type === 3) return {
+        label: ch.name ? `Group DM - ${ch.name}` : "Group DM",
+        src: ch.icon ? `https://cdn.discordapp.com/channel-icons/${channelId}/${ch.icon}.png?size=64` : undefined,
+    };
     const resolvedGuildId = ch?.guild_id ?? (guildId !== "@me" ? guildId : undefined);
     const guild = resolvedGuildId ? GuildStore.getGuild(resolvedGuildId) : undefined;
-    if (guild?.name && ch?.name) return `${guild.name} - #${ch.name}`;
-    if (ch?.name) return `Server - #${ch.name}`;
-    return guildId === "@me" ? "Direct Message" : `Jump to message #${channelId}`;
+    const label = ch?.name ? `${guild?.name || "Server"} - #${ch.name}`
+        : guildId === "@me" ? "Direct Message" : `Jump to message #${channelId}`;
+    const src = guild?.icon
+        ? `https://cdn.discordapp.com/icons/${resolvedGuildId}/${guild.icon}.${guild.icon.startsWith("a_") ? "gif" : "webp"}?size=64`
+        : undefined;
+    return { label, src };
 }
 
 function resolveLink(channelId: string, messageId: string, authorId: string) {
@@ -261,11 +271,12 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
         if (!compact && ancestors.length < 3 && entry.authorId) {
             children.push(...renderLinks(entry.content, entry.authorId, [...ancestors, id], action + "/"));
         }
+        const { label, src } = channelLocation(entry.guildId, entry.channelId);
         children.push({
             type: "row", gap: 4, action: openChannel ? action : undefined,
             children: [
-                { type: "icon", icon: "icons/Link.svg", size: 13 },
-                { type: "text", text: channelLocationLabel(entry.guildId, entry.channelId), color: "link", size: 12 },
+                src ? { type: "image", src, size: 16, radius: 8 } : { type: "icon", icon: "icons/Link.svg", size: 13 },
+                { type: "text", text: label, color: "link", size: 12 },
             ],
         });
         nodes.push(compact || !settings.store.messageBackgroundColor

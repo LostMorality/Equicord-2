@@ -15229,6 +15229,62 @@ fn message_link_tooltips_retry_server_errors_and_follow_compact_mode() {
 }
 
 #[test]
+fn linked_previews_show_the_source_channels_icon_in_both_modes() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"private_channels":[
+            {"id":"100000000000000010","type":1,"recipients":[{"id":"1","username":"nobody","avatar":"pic"}]},
+            {"id":"100000000000000011","type":3,"name":"Group","icon":"group"},
+            {"id":"100000000000000012","type":3}
+        ],"guilds":[{"id":"100000000000000001","name":"Club","icon":"a_club","owner_id":"848339671629299742",
+            "channels":[{"id":"100000000000000013","type":0,"name":"news"}]}]}"#,
+    );
+    let mut links = Vec::new();
+    for n in 0..4 {
+        let channel = format!("10000000000000001{n}");
+        let id = format!("10000000000000010{n}");
+        let guild = if n == 3 { "100000000000000001" } else { "@me" };
+        links.push(format!("https://discord.com/channels/{guild}/{channel}/{id}"));
+        state::ingest(
+            "MESSAGE_CREATE",
+            &json!({"channel_id":channel,"id":id,"author":{"id":"1","username":"nobody"},"content":"Hello"})
+                .to_string(),
+        );
+    }
+    let plugin = "MessageLinkEmbeds";
+    let key = "plugins.MessageLinkEmbeds.automodEmbeds";
+    rig.builtin(plugin);
+    for (id, mode) in [(201, "always"), (202, "never")] {
+        settings_model::put(key, json!(mode));
+        rig.engine.handle(Task::Setting(key.to_owned()));
+        let view = rig.message_accessory(
+            plugin,
+            100000000000000010,
+            id,
+            json!({"author":{"id":"848339671629299742"},"content":links.join(" ")}),
+        );
+        assert_valid_ui_node(&view, plugin);
+        let icon = |i: usize| &view["children"][i]["children"][2]["children"][0];
+        assert_eq!(icon(0)["src"], "https://cdn.discordapp.com/avatars/1/pic.png?size=256");
+        assert_eq!(
+            icon(1)["src"],
+            "https://cdn.discordapp.com/channel-icons/100000000000000011/group.png?size=64"
+        );
+        assert_eq!(icon(2)["icon"], "icons/Link.svg");
+        assert_eq!(
+            icon(3)["src"],
+            "https://cdn.discordapp.com/icons/100000000000000001/a_club.gif?size=64"
+        );
+    }
+    settings_model::remove(key);
+    state::reset();
+}
+
+#[test]
 fn linked_previews_fit_images_without_upscaling_or_adding_an_empty_caption() {
     use crate::api::state;
     let mut rig = Rig::new();
