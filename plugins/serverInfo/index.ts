@@ -110,6 +110,7 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
         blocked: RelationshipStore.getBlocked(),
         ignored: RelationshipStore.getIgnored(),
     };
+    const related = new Set(Object.values(relationships).flat().map(rel => String(rel.id)));
     const requested = new Set<string>();
     const missing: string[] = [];
     const users = new Map<string, Record<string, any>>();
@@ -351,23 +352,33 @@ async function openGuildInfoModal(guildId: string): Promise<void> {
         };
     };
 
-    const unsubscribe = addGatewayListener("GUILD_MEMBERS_CHUNK", ({ guild_id, members }) => {
-        if (guild_id !== guildId || !Array.isArray(members)) return;
+    function addMembers(id: string, members: Record<string, any>[]) {
+        if (id !== guildId || !Array.isArray(members)) return;
         let changed = false;
         for (const member of members) {
             const id = identifyMember(member);
-            if (!requested.has(id) || memberIds.has(id)) continue;
+            if (!related.has(id) || memberIds.has(id)) continue;
             memberIds.add(id);
             if (member.user) users.set(id, member.user);
             changed = true;
         }
         if (changed && !image) modal.update({ body: buildBody() });
+    }
+    const unsubscribeChunk = addGatewayListener("GUILD_MEMBERS_CHUNK", data => addMembers(data.guild_id, data.members));
+    const unsubscribeAdd = addGatewayListener("GUILD_MEMBER_ADD", member => addMembers(member.guild_id, [member]));
+    const unsubscribeRemove = addGatewayListener("GUILD_MEMBER_REMOVE", member => {
+        const id = identifyMember(member);
+        if (member.guild_id !== guildId || !related.has(id) || !memberIds.delete(id)) return;
+        users.delete(id);
+        if (!image) modal.update({ body: buildBody() });
     });
     const modal = openModal({
         size: "lg",
         body: buildBody(),
         onClose() {
-            unsubscribe();
+            unsubscribeChunk();
+            unsubscribeAdd();
+            unsubscribeRemove();
             clearTimeout(timer);
         },
         onAction(action, value) {

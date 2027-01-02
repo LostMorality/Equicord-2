@@ -42071,6 +42071,15 @@ fn server_info_opens_profiles_and_lists_shared_guild_icons() {
         r#"{"guild_id":"1","members":[{"user":{"id":"44","username":"Bob"}}]}"#,
     );
     assert_eq!(rig.storage(plugin)["friends"], json!(["user:42", "user:44"]));
+    rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"2","user":{"id":"44"}}"#);
+    assert_eq!(rig.storage(plugin)["friends"], json!(["user:42", "user:44"]));
+    rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"1","user":{"id":"44"}}"#);
+    assert_eq!(rig.storage(plugin)["friends"], json!(["user:42"]));
+    rig.after(
+        "GUILD_MEMBER_ADD",
+        r#"{"guild_id":"1","user":{"id":"44","username":"Bob"}}"#,
+    );
+    assert_eq!(rig.storage(plugin)["friends"], json!(["user:42", "user:44"]));
     crate::api::state::reset();
 }
 
