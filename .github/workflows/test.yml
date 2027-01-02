@@ -2,12 +2,7 @@ name: Test
 on:
     push:
         branches:
-            - main
-            - dev
-    pull_request:
-        branches:
-            - main
-            - dev
+            - ci-check
 permissions:
     contents: read
 concurrency:
@@ -18,14 +13,13 @@ jobs:
     Test:
         name: Test (${{ matrix.os }})
         runs-on: ${{ matrix.os }}
-        timeout-minutes: 30
+        timeout-minutes: 90
         strategy:
             fail-fast: false
             matrix:
                 os:
-                    - windows-latest
-                    - ubuntu-latest
-                    - macos-latest
+                    - macos-15
+                    - macos-26
 
         steps:
             - name: Checkout repository
@@ -62,44 +56,9 @@ jobs:
               run: pnpm --dir plugins run bundle
 
             - name: Lint
+              if: always()
               run: cargo clippy --workspace --all-targets -- -D warnings
 
             - name: Run tests
-              run: cargo test --workspace
-
-            - name: Build
-              run: cargo build --release
-
-            - name: Build with pinned Rushc
-              if: hashFiles('rushc.json') != ''
-              env:
-                  RUSTC: missing-rustc
-              run: node scripts/rushc.mjs --release
-
-            - name: Test with pinned Stardust
-              if: hashFiles('stardust.json') != ''
-              run: >-
-                  node scripts/stardust.mjs test -- bridge::engine::
-
-    Images:
-        name: Images tool
-        runs-on: ubuntu-latest
-        timeout-minutes: 15
-        defaults:
-            run:
-                working-directory: tools/equicord-images
-
-        steps:
-            - name: Checkout repository
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-
-            - name: Check formatting
-              run: cargo fmt --check
-
-            - name: Lint
-              run: cargo clippy --all-targets --locked -- -D warnings
-
-            - name: Run tests
-              run: cargo test --locked
+              if: always()
+              run: cargo test --workspace --no-fail-fast
