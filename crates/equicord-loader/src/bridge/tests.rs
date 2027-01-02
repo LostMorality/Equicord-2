@@ -14231,6 +14231,18 @@ fn valid_user_resolves_one_mention_across_history_and_skips_edited_messages() {
         state::query("message", &channel.to_string(), &(id + 1).to_string())["mentions"],
         json!([])
     );
+    state::ingest(
+        "VOICE_STATE_UPDATE",
+        &json!({"user_id":user,"channel_id":"11","member":{"user":{"id":user,"username":"renamed"}}}).to_string(),
+    );
+    assert_eq!(state::query("user", user, "")["username"], "renamed");
+    let Some(Verdict::Replace(updated)) = rig.before("MESSAGE_CREATE", &message.to_string()) else {
+        panic!("missing cached mention");
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&updated).unwrap()["mentions"][0]["username"],
+        "renamed"
+    );
     state::ingest("READY", r#"{"user":{"id":"100000000000000002"}}"#);
     assert!(state::query("profile", user, "").is_null());
     state::reset();

@@ -49,10 +49,10 @@ function cacheUser(user: Record<string, any>): void {
 }
 
 function resolveCachedUser(id: string): Record<string, any> | undefined {
-    const cached = userCache.get(id);
-    if (cached) return cached;
     const fromStore = UserStore.getUser(id);
     if (fromStore?.username) return fromStore;
+    const cached = userCache.get(id);
+    if (cached) return cached;
     const nativeUser = getCachedUser(id);
     if (nativeUser?.username) {
         return {
