@@ -4,7 +4,7 @@ import { showNotification } from "@api/Notifications";
 import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
 import * as Storage from "@api/Storage";
-import { GuildStore, UserStore } from "@api/Stores";
+import { ChannelStore, GuildStore, UserStore } from "@api/Stores";
 import { getCachedUser } from "@api/Users";
 import { Devs } from "@utils/constants";
 import { uniqueUsername } from "@utils/discord";
@@ -176,7 +176,19 @@ function save() {
 function groupName(group: Group, users?: Map<string, { username: string }>) {
     if (group.name) return group.name;
     if (group.recipients?.length) return group.recipients.map(r => r.username).join(", ");
-    return (group.recipient_ids ?? []).map(id => users?.get(id)?.username ?? getCachedUser(id)?.username).filter(Boolean).join(", ");
+    return (group.recipient_ids ?? [])
+        .map(id => users?.get(id)?.username ?? UserStore.getUser(id)?.username ?? getCachedUser(id)?.username)
+        .filter(Boolean).join(", ");
+}
+
+function refreshGroup(id: string, update?: Group) {
+    if (!(id in lists.groups)) return;
+    const channel = { id, type: 3, ...ChannelStore.getChannel(id), ...update };
+    const name = groupName(channel);
+    if (name) lists.groups[id] = name;
+    if (channel.icon) groupIcons.set(id, `https://cdn.discordapp.com/channel-icons/${id}/${channel.icon}.png`);
+    else if (channel.icon === null) groupIcons.delete(id);
+    save();
 }
 
 function track({ id, type, user }: Relationship) {
@@ -405,18 +417,17 @@ definePlugin({
             save();
         },
         CHANNEL_UPDATE(channel: Group) {
-            if (channel.type !== 3 || !(channel.id in lists.groups)) return;
-            const updated = groupName(channel);
-            if (updated) lists.groups[channel.id] = updated;
-            if (channel.icon) groupIcons.set(channel.id, `https://cdn.discordapp.com/channel-icons/${channel.id}/${channel.icon}.png`);
-            else if (channel.icon === null) groupIcons.delete(channel.id);
-            save();
+            refreshGroup(channel.id, channel);
         },
         CHANNEL_DELETE({ id, type }: Group) {
             if (type === 3) leftGroup(id);
         },
+        CHANNEL_RECIPIENT_ADD({ channel_id }: { channel_id: string; }) {
+            refreshGroup(channel_id);
+        },
         CHANNEL_RECIPIENT_REMOVE({ channel_id, user }: { channel_id: string; user: { id: string; }; }) {
             if (user.id === me) leftGroup(channel_id);
+            else refreshGroup(channel_id);
         },
         RELATIONSHIP_ADD(relationship: Relationship) {
             track(relationship);

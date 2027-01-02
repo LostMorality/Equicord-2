@@ -6296,6 +6296,49 @@ fn relationship_notifier_uses_ready_before_an_older_sync_finishes() {
 }
 
 #[test]
+fn relationship_notifier_tracks_recipients_in_unnamed_groups() {
+    use crate::api::{datastore, state};
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("RelationshipNotifier");
+    let ready = json!({
+        "user":{"id":"848339671629299742","username":"thororen"},
+        "guilds":[], "relationships":[],
+        "private_channels":[{"id":"21","type":3,"recipients":[{"id":"1","username":"nobody"}]}]
+    })
+    .to_string();
+    state::ingest("READY", &ready);
+    rig.after("READY", &ready);
+    for (event, data, name) in [
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            r#"{"channel_id":"21","user":{"id":"2","username":"guest"}}"#,
+            "nobody, guest",
+        ),
+        (
+            "CHANNEL_RECIPIENT_REMOVE",
+            r#"{"channel_id":"21","user":{"id":"1"}}"#,
+            "guest",
+        ),
+        ("CHANNEL_UPDATE", r#"{"id":"21","name":"Group"}"#, "Group"),
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            r#"{"channel_id":"21","user":{"id":"1","username":"nobody"}}"#,
+            "Group",
+        ),
+        ("CHANNEL_UPDATE", r#"{"id":"21","name":null}"#, "guest, nobody"),
+        ("CHANNEL_UPDATE", r#"{"id":"21","recipient_ids":["1"]}"#, "nobody"),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        let groups = datastore::get(None, "relationship-notifier-groups-848339671629299742").unwrap();
+        assert_eq!(groups["equicord:Map"][0][1]["name"], name);
+    }
+    rig.disable("RelationshipNotifier");
+    state::reset();
+}
+
+#[test]
 fn relationship_notifier_opens_the_selected_destination_on_click() {
     use crate::api::state;
     use crate::plugin_api::notifications::{CARDS, card};
