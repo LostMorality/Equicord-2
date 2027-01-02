@@ -17940,6 +17940,16 @@ fn better_forwards_shows_private_channel_icons_and_names() {
             r#"{"id":"24","guild_id":"100","type":11,"name":"archive"}"#,
             "archive",
         ),
+        (
+            "THREAD_LIST_SYNC",
+            r#"{"guild_id":"100","threads":[{"id":"24","name":"renamed"}]}"#,
+            "renamed",
+        ),
+        (
+            "THREAD_LIST_SYNC",
+            r#"{"guild_id":"100","threads":[{"id":"24","thread_metadata":{"archived":false}}]}"#,
+            "renamed",
+        ),
         ("THREAD_DELETE", r#"{"id":"24","guild_id":"100"}"#, "unknown channel"),
     ] {
         state::ingest(event, data);

@@ -567,6 +567,29 @@ fn array_items(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
+fn merge_channel_update(state: &ClientState, data: &mut Value) {
+    if let Some((_, raw)) = data["id"].as_str().and_then(|id| state.channels.get(id))
+        && let Ok(cached) = serde_json::from_str::<Map<String, Value>>(raw)
+        && let Some(fields) = data.as_object_mut()
+    {
+        for (key, value) in cached {
+            if key == "recipients" && fields.contains_key("recipient_ids") {
+                continue;
+            }
+            if key == "thread_metadata"
+                && let Some(metadata) = fields.get_mut(&key).and_then(Value::as_object_mut)
+                && let Some(previous) = value.as_object()
+            {
+                for (name, old) in previous {
+                    metadata.entry(name).or_insert_with(|| old.clone());
+                }
+            } else {
+                fields.entry(key).or_insert(value);
+            }
+        }
+    }
+}
+
 fn record_channel(state: &mut ClientState, ch: &Value, guild_id: Option<&str>) {
     let Some(id) = ch.get("id").and_then(Value::as_str) else {
         return;
@@ -1389,26 +1412,8 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         }
         "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
             let mut data = data;
-            if matches!(event, "CHANNEL_UPDATE" | "THREAD_UPDATE")
-                && let Some((_, raw)) = data["id"].as_str().and_then(|id| state.channels.get(id))
-                && let Ok(cached) = serde_json::from_str::<Map<String, Value>>(raw)
-                && let Some(fields) = data.as_object_mut()
-            {
-                for (key, value) in cached {
-                    if key == "recipients" && fields.contains_key("recipient_ids") {
-                        continue;
-                    }
-                    if key == "thread_metadata"
-                        && let Some(metadata) = fields.get_mut(&key).and_then(Value::as_object_mut)
-                        && let Some(previous) = value.as_object()
-                    {
-                        for (name, old) in previous {
-                            metadata.entry(name).or_insert_with(|| old.clone());
-                        }
-                    } else {
-                        fields.entry(key).or_insert(value);
-                    }
-                }
+            if matches!(event, "CHANNEL_UPDATE" | "THREAD_UPDATE") {
+                merge_channel_update(state, &mut data);
             }
             record_channel(state, &data, None);
             if event == "THREAD_CREATE" {
@@ -1472,11 +1477,10 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             state.read_states.sync_threads(&data);
             if let Some(guild) = data["guild_id"].as_str() {
                 for thread in array_items(&data["threads"]) {
-                    if let Some(id) = thread["id"].as_str()
-                        && !state.channels.contains_key(id)
-                    {
-                        cache_channel(state, id, thread, Some(guild));
-                    }
+                    let Some(id) = thread["id"].as_str() else { continue };
+                    let mut update = thread.clone();
+                    merge_channel_update(state, &mut update);
+                    cache_channel(state, id, &update, Some(guild));
                 }
                 for member in array_items(&data["members"]) {
                     state.cache_thread_member(&member["id"], member);
