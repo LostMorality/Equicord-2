@@ -34806,6 +34806,40 @@ fn call_timer_uses_the_voice_guild_color_and_exact_join_time() {
 }
 
 #[test]
+fn call_timer_formats_short_calls_and_days() {
+    let mut rig = Rig::new();
+    let key = "plugins.CallTimer.format";
+    settings_model::put(key, json!("human"));
+    settings_model::set("plugins.CallTimer.enabled", true);
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name CallTimer\n"))
+        .unwrap();
+    rig.load("CallTimer", &format!("Date.now = () => 1800000000000;\n{code}"));
+    rig.after("READY", r#"{"user":{"id":"1"}}"#);
+    for (format, elapsed, expected) in [
+        ("human", 5, "5s"),
+        ("human", 65, "1m 5s"),
+        ("human", 90005, "1d 1h 0m 5s"),
+        ("stopwatch", 90005, "1:01:00:05"),
+        ("stopwatch", 5, "00:05"),
+    ] {
+        settings_model::put(key, json!(format));
+        rig.engine.handle(Task::Setting(key.to_owned()));
+        rig.after(
+            "VOICE_STATE_UPDATE",
+            &json!({"user_id":"1","channel_id":"20","connected_at":1800000000-elapsed}).to_string(),
+        );
+        let timer = crate::plugin_api::extensions::visible_for_slot("user_area")
+            .into_iter()
+            .find(|entry| entry.owner == "CallTimer")
+            .unwrap();
+        assert_eq!(timer.meta["node"]["text"], expected);
+    }
+    settings_model::remove(key);
+}
+
+#[test]
 fn call_timer_tracks_the_active_voice_session() {
     let mut rig = Rig::new();
     use crate::api::state;

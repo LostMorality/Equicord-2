@@ -68,11 +68,12 @@ const rendered = new Map<string, { start: number; text: string; }>();
 function duration(start: number, seconds: boolean): string {
     const elapsed = Math.max(0, Math.floor((Date.now() - start) / 1000));
     const values = [Math.floor(elapsed / 86400), Math.floor(elapsed / 3600) % 24, Math.floor(elapsed / 60) % 60, elapsed % 60];
-    const first = values[0] ? 0 : values[1] || !seconds ? 1 : 2;
     const human = settings.store.format === "human";
-    return values.slice(first, seconds ? 4 : 3).map((value, i) =>
-        String(value).padStart(2, "0") + (human ? "dhms"[first + i] : "")
-    ).join(human ? " " : ":");
+    const first = values[0] ? 0 : values[1] || !seconds ? 1 : human && !values[2] ? 3 : 2;
+    return values.slice(first, seconds ? 4 : 3).map((value, i) => {
+        if (human) return value + "dhms"[first + i];
+        return first + i === 0 ? String(value) : String(value).padStart(2, "0");
+    }).join(human ? " " : ":");
 }
 
 function visibleSession(userId: string) {
