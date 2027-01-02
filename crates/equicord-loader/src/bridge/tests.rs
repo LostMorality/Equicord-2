@@ -12170,7 +12170,10 @@ fn fix_images_quality_updates_history_once_and_keeps_frozen_gifs() {
         "components":[{"type":17,"components":[
             {"type":12,"items":[{"media":image},{"media":video},{"media":large},{"media":clip}]},
             {"type":9,"accessory":{"type":11,"media":image}},
-            {"type":9,"accessory":{"type":11,"media":pending}}
+            {"type":9,"accessory":{"type":11,"media":pending}},
+            {"type":13,"file":image},
+            {"type":13,"file":video},
+            {"type":13,"file":large}
         ]}],
         "message_snapshots":[{"message":{"content":"forward","attachments":[image]}}],
         "referenced_message":{"embeds":[{"image":image}]}
@@ -12206,6 +12209,9 @@ fn fix_images_quality_updates_history_once_and_keeps_frozen_gifs() {
         assert_eq!(components[0]["items"][3]["media"], clip);
         assert_eq!(components[1]["accessory"]["media"]["proxy_url"], *url);
         assert_eq!(components[2]["accessory"]["media"], mosaic[3]);
+        assert_eq!(components[3]["file"]["proxy_url"], *url);
+        assert_eq!(components[4]["file"], video);
+        assert_eq!(components[5]["file"], mosaic[1]);
         assert_eq!(
             url,
             "https://media.discordapp.net/attachments/1/2/pic.gif?animated=false&hm=abc&format=webp&quality=lossless"

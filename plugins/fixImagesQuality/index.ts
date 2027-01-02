@@ -105,9 +105,10 @@ function imagePatch(msg: Record<string, any>, path?: string) {
             }
         }
     }
-    if (msg.media && isImage(msg.media)) {
-        const media = upgradeMedia(msg.media, path);
-        if (media) patch.media = media;
+    for (const key of ["media", "file"]) {
+        if (!msg[key] || !isImage(msg[key])) continue;
+        const media = upgradeMedia(msg[key], path && `${path}/${key}`);
+        if (media) patch[key] = media;
     }
     for (const key of ["components", "items"]) {
         if (!Array.isArray(msg[key])) continue;
