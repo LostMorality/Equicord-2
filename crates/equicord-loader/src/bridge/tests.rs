@@ -23069,6 +23069,49 @@ fn home_typing_tracks_other_users_across_private_channels() {
 }
 
 #[test]
+fn pin_dms_moves_between_open_conversations_without_moving_closed_pins() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::reset();
+    let user = "848339671629299742";
+    state::ingest(
+        "READY",
+        &json!({
+            "user":{"id":user,"username":"thororen"},
+            "private_channels":[{"id":"20","type":1,"recipient_ids":["1"]},{"id":"21","type":3,"name":"Group"}]
+        })
+        .to_string(),
+    );
+    let key = "plugins.PinDMs.userBasedCategoryList";
+    settings_model::put(
+        key,
+        json!({user:[{"id":"one","name":"Friends","channels":["22","20","23","21","24"]}]}),
+    );
+    settings_model::put("plugins.PinDMs.pinOrder", json!(1));
+    rig.builtin("PinDMs");
+    rig.pump();
+    let menu = json!({
+        "navId":"user-context","navIds":["user-context"],"channelId":"20","userId":"1",
+        "children":[[{"id":"close-dm","native":0}]]
+    });
+    let Some(Verdict::Replace(rows)) = rig.before("equicord:context-menu-patch", &menu.to_string()) else {
+        panic!("missing pin menu");
+    };
+    assert!(rows.contains("move-down"), "{rows}");
+    assert!(!rows.contains("move-up"), "{rows}");
+    rig.click("context_menu", "PinDMs", "move-down", json!({"target":"user-context"}));
+    assert_eq!(
+        settings_model::value(key).unwrap()[user][0]["channels"],
+        json!(["22", "21", "23", "20", "24"])
+    );
+    rig.disable("PinDMs");
+    settings_model::remove("plugins.PinDMs.pinOrder");
+    settings_model::remove(key);
+    state::reset();
+}
+
+#[test]
 fn pin_dms_groups_private_channels_and_keeps_category_changes_per_user() {
     use crate::api::state;
     use crate::plugin_api::member_list_decorators::{Row, for_row};

@@ -123,13 +123,21 @@ function ensureDefaultCategory(categories: Category[]): Category {
     return created;
 }
 
+function adjacentPin(channels: string[], index: number, direction: -1 | 1): number {
+    for (let i = index + direction; i >= 0 && i < channels.length; i += direction) {
+        const channel = ChannelStore.getChannel(channels[i]);
+        if (channel?.type === 1 || channel?.type === 3) return i;
+    }
+    return -1;
+}
+
 function moveChannel(channelId: string, direction: -1 | 1): boolean {
     const categories = getCategories().map(c => ({ ...c, channels: [...c.channels] }));
     const cat = categories.find(c => c.channels.includes(channelId));
     if (!cat) return false;
     const idx = cat.channels.indexOf(channelId);
-    const nextIdx = idx + direction;
-    if (nextIdx < 0 || nextIdx >= cat.channels.length) return false;
+    const nextIdx = adjacentPin(cat.channels, idx, direction);
+    if (nextIdx < 0) return false;
     [cat.channels[idx], cat.channels[nextIdx]] = [cat.channels[nextIdx], cat.channels[idx]];
     saveCategories(categories);
     return true;
@@ -139,8 +147,7 @@ function canMoveChannel(channelId: string | undefined, direction: -1 | 1): boole
     if (!channelId) return false;
     const cat = getCategories().find(c => c.channels.includes(channelId));
     if (!cat) return false;
-    const nextIdx = cat.channels.indexOf(channelId) + direction;
-    return nextIdx >= 0 && nextIdx < cat.channels.length;
+    return adjacentPin(cat.channels, cat.channels.indexOf(channelId), direction) >= 0;
 }
 
 function channelRecipientIds(ch: Record<string, any> | undefined): string[] {
