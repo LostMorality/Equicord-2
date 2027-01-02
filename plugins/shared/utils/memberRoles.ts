@@ -1,11 +1,18 @@
 import { ChannelStore } from "@api/Stores";
 
 export const memberRoles = new Map<string, string[] | null>();
+let nicknames: Map<string, string | null> | undefined;
 
 export function updateMember(guildId: string, member: Record<string, any>, removed = false) {
     const userId = member?.user?.id ?? member?.user_id;
-    if (!guildId || !userId || (!removed && !Array.isArray(member.roles))) return false;
+    if (!guildId || !userId) return false;
     const key = guildId + ":" + userId;
+    if (nicknames && (removed || member.nick === null || typeof member.nick === "string")) {
+        nicknames.delete(key);
+        if (!removed) nicknames.set(key, member.nick);
+        if (nicknames.size > 4096) nicknames.delete(nicknames.keys().next().value!);
+    }
+    if (!removed && !Array.isArray(member.roles)) return false;
     const previous = memberRoles.get(key);
     if (removed ? previous === null : previous && previous.length === member.roles.length
         && previous.every((role, i) => role === member.roles[i])) return false;
@@ -16,17 +23,17 @@ export function updateMember(guildId: string, member: Record<string, any>, remov
 }
 
 export function updateMessageMembers(
-    guildId: string, authorId: string, member: { roles?: unknown } | undefined, mentions: unknown, refresh?: (id: string) => void,
+    guildId: string, authorId: string, member: { roles?: unknown; nick?: unknown } | undefined, mentions: unknown, refresh?: (id: string) => void,
 ) {
     if (!guildId) return;
-    function record(userId: string, roles: unknown) {
-        if (!userId || !Array.isArray(roles)) return;
+    function record(userId: string, roles: unknown, nick: unknown) {
+        if (!userId || (!Array.isArray(roles) && (!nicknames || nick === undefined))) return;
         const known = memberRoles.has(guildId + ":" + userId);
-        if (updateMember(guildId, { user_id: userId, roles }) && known) refresh?.(userId);
+        if (updateMember(guildId, { user_id: userId, roles, nick }) && known) refresh?.(userId);
     }
-    record(authorId, member?.roles);
+    record(authorId, member?.roles, member?.nick);
     if (!Array.isArray(mentions)) return;
-    for (const user of mentions) record(user?.id, user?.member?.roles);
+    for (const user of mentions) record(user?.id, user?.member?.roles, user?.member?.nick);
 }
 
 export function updateMembers(guildId: string, members: unknown, nested?: unknown) {
@@ -45,7 +52,10 @@ export function updateMembers(guildId: string, members: unknown, nested?: unknow
 export function memberRoleEvents(
     refresh: (userId?: string) => void = () => {},
     refreshRoles: () => void = refresh,
+    names?: Map<string, string | null>,
 ): Record<string, Equicord.Listener> {
+    nicknames = names;
+
     function memberChanged(data: Record<string, any>, event: string) {
         if (!updateMember(data.guild_id, data, event === "GUILD_MEMBER_REMOVE")) return;
         refresh(data.user?.id ?? data.user_id);
@@ -62,6 +72,9 @@ export function memberRoleEvents(
     }
 
     function resetGuild({ id, members, voice_states }: Record<string, any>, event: string) {
+        if (nicknames) {
+            for (const key of nicknames.keys()) if (key.startsWith(id + ":")) nicknames.delete(key);
+        }
         const count = memberRoles.size;
         for (const key of memberRoles.keys()) {
             if (key.startsWith(id + ":")) memberRoles.delete(key);
@@ -73,6 +86,7 @@ export function memberRoleEvents(
     return {
         READY() {
             memberRoles.clear();
+            nicknames?.clear();
             refresh();
         },
         READY_SUPPLEMENTAL({ guilds, merged_members }) {

@@ -3,9 +3,9 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, UserStore } from "@api/Stores";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, PermissionsBits } from "@utils/constants";
-import { memberRoleEvents, memberRoles } from "@utils/memberRoles";
+import { memberRoles } from "@utils/memberRoles";
 import { openModal } from "@utils/modal";
-import { formatRoleColor, getRoleMemberIds, viewRoleIcon } from "@utils/roleContext";
+import { clearRoleMembers, formatRoleColor, getRoleMemberIds, memberNickname, roleContextEvents, viewRoleIcon } from "@utils/roleContext";
 import definePlugin, { OptionType } from "@utils/types";
 
 const settings = definePluginSettings({
@@ -43,7 +43,7 @@ definePlugin({
     authors: [Devs.Ven, Devs.goodbee, Devs.nightmaresan],
     isVencord: true,
     settings,
-    gateway: memberRoleEvents(),
+    gateway: roleContextEvents,
 
     start() {
         cleanups.push(
@@ -106,7 +106,7 @@ definePlugin({
                             for (const m of members) {
                                 const uid = String(m?.user?.id ?? m?.user_id ?? "");
                                 if (!uid) continue;
-                                const label = m.nick || m.user?.global_name || m.user?.username;
+                                const label = memberNickname(target.guildId, uid, m.nick) || m.user?.global_name || m.user?.username;
                                 if (label) names.set(uid, label);
                                 if (String(target.role.id) === target.guildId || (Array.isArray(m.roles) && m.roles.map(String).includes(String(target.role.id)))) {
                                     ids.add(uid);
@@ -125,6 +125,10 @@ definePlugin({
                                 }
                             }
 
+                            for (const id of ids) {
+                                const nick = memberNickname(target.guildId, id);
+                                if (nick) names.set(id, nick);
+                            }
                             const rows = [...ids].sort((a, b) => (names.get(a) ?? a).localeCompare(names.get(b) ?? b));
                             const pageSize = 50;
                             let offset = 0;
@@ -169,7 +173,7 @@ definePlugin({
     },
 
     stop() {
-        memberRoles.clear();
+        clearRoleMembers();
         while (cleanups.length) cleanups.pop()?.();
     },
 });

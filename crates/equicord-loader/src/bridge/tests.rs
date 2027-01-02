@@ -37817,6 +37817,16 @@ fn role_members_use_the_server_list_and_fall_back_to_cached_roles_on_error() {
         r#"{"guild_id":"100","updated_members":[{"user_id":"300","roles":[]},{"user_id":"400","roles":["200"]}]}"#,
     );
     check(&mut rig, 403, json!([]), Some(("400", "Local")));
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"100","user":{"id":"400"},"nick":"Renamed"}"#,
+    );
+    check(&mut rig, 200, json!(["400"]), Some(("400", "Renamed")));
+    rig.after(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"100","user":{"id":"400"},"nick":null}"#,
+    );
+    check(&mut rig, 403, json!([]), Some(("400", "New")));
     check(&mut rig, 200, json!([]), None);
     rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"100","user":{"id":"400"}}"#);
     check(&mut rig, 403, json!([]), None);
@@ -44247,11 +44257,12 @@ fn permission_rows_use_current_member_roles_and_skip_departed_users() {
         })({...equicord,
             stores:{...equicord.stores,guild:()=>({
                 id:"10",roles:[{id:"11",name:"Old",position:2},{id:"13",name:"New",position:1}],
-                members:[{user:{id:"12",username:"nobody"},roles:["11"]}]
+                members:[{user:{id:"12",username:"nobody"},nick:"Before",roles:["11"]}]
             })},
             RestAPI:{get:async () => {throw Error("unexpected fetch");}},
             ui:{...equicord.ui,modals:{...equicord.ui.modals,open(opts){
                 equicord.storage.set("body",opts.body);
+                equicord.storage.set("title",opts.title);
                 return {update(){},close(){}};
             }}}
         });
@@ -44260,10 +44271,14 @@ fn permission_rows_use_current_member_roles_and_skip_departed_users() {
         .concat(),
     );
     let menu = json!({"navId":"user-context","navIds":["user-context"],"guildId":"10","userId":"12","children":[[{"id":"roles","native":0}]]}).to_string();
-    for (guild, expected) in [("20", "Old"), ("10", "New")] {
+    for (guild, nick, expected, header) in [
+        ("20", Some("Other"), "Old", "Before Permissions"),
+        ("10", Some("After"), "New", "After Permissions"),
+        ("10", None, "New", "nobody Permissions"),
+    ] {
         rig.after(
             "PASSIVE_UPDATE_V2",
-            &json!({"guild_id":guild,"updated_members":[{"user_id":"12","roles":["13"]}]}).to_string(),
+            &json!({"guild_id":guild,"updated_members":[{"user_id":"12","roles":["13"],"nick":nick}]}).to_string(),
         );
         rig.before("equicord:context-menu-patch", &menu);
         rig.click(
@@ -44275,6 +44290,7 @@ fn permission_rows_use_current_member_roles_and_skip_departed_users() {
         rig.pump();
         let body = rig.storage(plugin)["body"].to_string();
         assert!(body.contains(expected), "{expected} missing");
+        assert_eq!(rig.storage(plugin)["title"], header);
     }
     rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"10","user":{"id":"12"}}"#);
     assert!(
@@ -44448,6 +44464,10 @@ fn permission_rows_copy_the_clicked_role_or_member_id() {
             text,
         })
     }));
+    rig.after(
+        "MESSAGE_CREATE",
+        r#"{"guild_id":"10","author":{"id":"12"},"member":{"nick":"Renamed"}}"#,
+    );
     click(&mut rig, "vc-view-role-members");
     rest::clear_test_mock();
     let menu = visible_for_slot("window_menu").pop().unwrap();
@@ -44455,7 +44475,7 @@ fn permission_rows_copy_the_clicked_role_or_member_id() {
     assert_eq!(rows[0]["text"], "Mod (1)");
     assert_eq!(
         rows[1]["children"][1],
-        json!({"type":"user_mention","userId":"12","name":"Mod Ada"})
+        json!({"type":"user_mention","userId":"12","name":"Renamed"})
     );
     state::ingest(
         "READY",

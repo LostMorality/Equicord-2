@@ -7,9 +7,9 @@ import { ChannelStore, GuildStore, PermissionStore, UserStore } from "@api/Store
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, PermissionsBits } from "@utils/constants";
 import { uniqueUsername } from "@utils/discord";
-import { memberRoleEvents, memberRoles as currentRoles } from "@utils/memberRoles";
+import { memberRoles as currentRoles } from "@utils/memberRoles";
 import { openModal, showAlert } from "@utils/modal";
-import { formatRoleColor, getRoleMemberIds, viewRoleIcon } from "@utils/roleContext";
+import { clearRoleMembers, formatRoleColor, getRoleMemberIds, memberNickname, roleContextEvents, viewRoleIcon } from "@utils/roleContext";
 import definePlugin, { OptionType } from "@utils/types";
 
 const PermissionsSortOrder = {
@@ -319,7 +319,7 @@ function openRolesAndUsersPermissionsModal(entries: PermissionEntry[], header: s
                         for (const userId of ids) {
                             const member = members.get(userId);
                             const user = member?.user ?? UserStore.getUser(userId);
-                            const name = member?.nick || user?.global_name || user?.username || userId;
+                            const name = memberNickname(guildId, userId, member?.nick) || user?.global_name || user?.username || userId;
                             children.push({ type: "row", align: "center", gap: 8, children: [
                                 { type: "avatar", userId, name, size: 32 },
                                 { type: "user_mention", userId, name },
@@ -527,7 +527,7 @@ async function showPermissions(event: Equicord.UiClickEvent, scope: "guild" | "c
         const assigned = new Set<string>(current ?? member?.roles ?? []);
         const memberRoles = roles.filter(role => role.id === guildId || assigned.has(role.id));
         const user = UserStore.getUser(userId) ?? member?.user;
-        const header = member?.nick || user?.username || userId;
+        const header = memberNickname(guildId, userId, member?.nick) || user?.username || userId;
         const entries: PermissionEntry[] = memberRoles.map(role => ({
             kind: "role",
             role,
@@ -588,7 +588,7 @@ definePlugin({
     authors: [Devs.Nuckyz, Devs.Ven],
     isVencord: true,
     settings,
-    gateway: memberRoleEvents(),
+    gateway: roleContextEvents,
 
     contextMenus: {
         "user-context": makeContextMenuPatch("roles", "user"),
@@ -611,7 +611,7 @@ definePlugin({
     },
 
     stop() {
-        currentRoles.clear();
+        clearRoleMembers();
         while (cleanups.length) cleanups.pop()?.();
     },
 });
