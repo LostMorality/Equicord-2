@@ -116,23 +116,7 @@ async function resolveDmChannelId(userId: string): Promise<string | null> {
     }
 }
 
-function getChannelTitle(channel: ReturnType<typeof ChannelStore.getChannel>): string {
-    if (!channel) return "Chat";
-    if (channel.type === 1 || channel.type === 3) {
-        if (channel.name) return String(channel.name);
-        const recipients: any[] = Array.isArray(channel.recipients) ? channel.recipients : [];
-        const firstId = String(recipients[0]?.id ?? channel.recipient_ids?.[0] ?? "");
-        if (firstId) {
-            const rel = RelationshipStore.getRelationship(firstId);
-            const user = UserStore.getUser(firstId) ?? recipients[0];
-            return rel?.nickname || user?.global_name || user?.username || "DM";
-        }
-        return "DM";
-    }
-    return String(channel.name || "Chat");
-}
-
-function panel(name: string): Equicord.UiNode | null {
+function panel(name: string, recipientName?: string): Equicord.UiNode | null {
     if (!activeChannelId) return null;
     const isPopout = openPopoutChannelIds.has(activeChannelId);
     const controls: Equicord.UiNode[] = [
@@ -176,7 +160,9 @@ function panel(name: string): Equicord.UiNode | null {
                     children: [
                         {
                             type: "text" as const, flexGrow: 1,
-                            text: `${message.author?.global_name || message.author?.username || "Unknown"}: ${(messagePreview(message) || "No text").slice(0, 160)}`,
+                            text: `${(activeRecipientId && message.author?.id === activeRecipientId && recipientName)
+                                || message.author?.global_name || message.author?.username || "Unknown"}: `
+                                + (messagePreview(message) || "No text").slice(0, 160),
                         },
                         {
                             type: "button" as const, label: "", id: `jump-${message.id}`, action: `jump:${message.id}`,
@@ -194,14 +180,19 @@ function renderPanel() {
     const active = Boolean(activeChannelId);
     const channel = active ? ChannelStore.getChannel(activeChannelId) : undefined;
     activeGuildId = channel?.guild_id ?? undefined;
-    activeRecipientId = channel?.type === 1 ? channel.recipient_ids?.[0] : undefined;
-    const name = getChannelTitle(channel);
+    const dm = channel?.type === 1 || channel?.type === 3;
+    const recipient = dm ? channel.recipients?.[0] : undefined;
+    const id = dm ? recipient?.id ?? channel.recipient_ids?.[0] : undefined;
+    activeRecipientId = channel?.type === 1 ? id : undefined;
+    const user = (id && UserStore.getUser(id)) || recipient;
+    const recipientName = (id && RelationshipStore.getRelationship(id)?.nickname) || user?.global_name || user?.username;
+    const name = channel?.name || recipientName || (dm ? "DM" : "Chat");
     updateHeaderBarButton(BUTTON_ID, {
         icon: active ? "icons/PanelClosed.svg" : "icons/PanelOpen.svg",
         tooltip: active ? `Sidebar Chat: ${name}` : "Open Sidebar Chat",
         active,
         color: active ? "brand" : "default",
-        popout: panel(name),
+        popout: panel(name, recipientName),
     });
 }
 

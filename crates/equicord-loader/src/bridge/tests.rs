@@ -43450,6 +43450,14 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
     crate::api::state::ingest("CHANNEL_CREATE", r#"{"id":"156","type":1,"recipient_ids":["1"]}"#);
     rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({"channelId":"156"}));
     rig.pump();
+    rig.after(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"156","id":"201","author":{"id":"1","username":"nobody"},"content":"hello"}"#,
+    );
+    rig.after(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"156","id":"202","author":{"id":"848339671629299742","username":"thororen"},"content":"hi"}"#,
+    );
     for (event, name) in [
         ("RELATIONSHIP_ADD", "Nick"),
         ("RELATIONSHIP_UPDATE", "Ace"),
@@ -43459,6 +43467,11 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
         crate::api::state::ingest(event, &relationship);
         rig.after(event, &relationship);
         assert_eq!(meta()["popout"]["children"][0]["title"], name);
+        assert_eq!(meta()["popout"]["children"][2]["children"][0]["text"], "thororen: hi");
+        assert_eq!(
+            meta()["popout"]["children"][1]["children"][0]["text"],
+            format!("{name}: hello")
+        );
     }
     for (event, data, name) in [
         (
@@ -43475,6 +43488,10 @@ fn sidebar_chat_opens_under_its_header_bar_button_and_its_button_closes_it() {
         crate::api::state::ingest(event, data);
         rig.after(event, data);
         assert_eq!(meta()["popout"]["children"][0]["title"], name);
+        assert_eq!(
+            meta()["popout"]["children"][1]["children"][0]["text"],
+            format!("{name}: hello")
+        );
     }
     rig.click("header_bar", "SidebarChat", "sidebar-chat", json!({}));
     rig.disable("SidebarChat");
