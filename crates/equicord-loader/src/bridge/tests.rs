@@ -19360,6 +19360,47 @@ fn markdown_tables_align_cells_and_preserve_escaped_pipes() {
 }
 
 #[test]
+fn mention_avatars_use_the_discriminator_for_legacy_default_avatars() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742","username":"thororen","discriminator":"1234"}}"#,
+    );
+    rig.builtin("MentionAvatars");
+    let view = rig.message_accessory(
+        "MentionAvatars",
+        11,
+        22,
+        json!({
+            "content":"<@848339671629299742> <@1>",
+            "mentions":[{"id":"848339671629299742"},{"id":"1","username":"nobody","discriminator":"0007"}]
+        }),
+    );
+    let rows = &view["children"];
+    assert_eq!(
+        rows[0]["children"][0]["src"],
+        "https://cdn.discordapp.com/embed/avatars/4.png"
+    );
+    assert_eq!(
+        rows[1]["children"][0]["src"],
+        "https://cdn.discordapp.com/embed/avatars/2.png"
+    );
+    let view = rig.message_accessory(
+        "MentionAvatars",
+        11,
+        23,
+        json!({"content":"<@848339671629299742>","mentions":[{"id":"848339671629299742","discriminator":"0"}]}),
+    );
+    assert_eq!(
+        view["children"][0]["children"][0]["src"],
+        "https://cdn.discordapp.com/embed/avatars/5.png"
+    );
+    state::reset();
+}
+
+#[test]
 fn mention_avatars_deduplicate_and_skip_hidden_users() {
     let mut rig = Rig::new();
     crate::api::state::reset();
