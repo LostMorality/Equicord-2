@@ -37659,6 +37659,7 @@ fn expression_manager_only_offers_the_selected_image_or_emoji() {
     crate::api::state::ingest("MESSAGE_CREATE", &json!({
         "id":"223","channel_id":"111","message_snapshots":[{"message":{
             "content":"<:old:111111111111111111> <a:two~3:222222222222222222>",
+            "attachments":[{"id":"47","url":"https://example.invalid/pic.png","content_type":"image/png"}],
             "reactions":[{"emoji":{"id":"111111111111111111","name":"one"}}],
             "sticker_items":[{"id":"7","name":"Sky","format_type":1},{"id":"8","name":"Rain","format_type":4},{"id":"9","name":"Hidden","format_type":3}]
         }}]
@@ -37717,6 +37718,25 @@ fn expression_manager_only_offers_the_selected_image_or_emoji() {
         "Clone :renamed:"
     );
     let clone = "vc-em-clone";
+    for (field, value, visible) in [
+        ("emojiId", "111111111111111111", "vc-em-msg-clone-emoji"),
+        ("stickerId", "7", "vc-em-msg-clone-sticker"),
+        ("attachmentId", "47", upload),
+    ] {
+        let ids = ["vc-em-msg-clone-emoji", "vc-em-msg-clone-sticker", upload];
+        let menu = json!({
+            "navId":"message","channelId":"111","messageId":"223",(field):value,
+            "rows":ids.map(|id| json!({"owner":plugin,"target":"message","id":id})), "answers":{}
+        });
+        let Some(Verdict::Replace(data)) = rig.before(crate::plugin_api::context_menu::OPEN_EVENT, &menu.to_string())
+        else {
+            panic!("missing menu response");
+        };
+        let answers = &serde_json::from_str::<Value>(&data).unwrap()["answers"][plugin];
+        for id in ids {
+            assert_eq!(answers[id].is_object(), id == visible, "{field} {answers}");
+        }
+    }
     for (nav, id, field, value, message, visible) in [
         ("image-context", upload, "attachmentId", "33", None, true),
         ("image-context", upload, "attachmentId", "44", None, false),
