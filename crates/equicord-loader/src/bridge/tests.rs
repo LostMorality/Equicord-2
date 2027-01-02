@@ -16586,6 +16586,51 @@ fn better_forwards_shows_private_channel_icons_and_names() {
     assert_eq!(footer["children"][1]["children"][1]["text"], "unknown channel");
     assert!(footer["children"][2]["action"].is_null());
     assert!(footer["children"][2]["children"][0]["text"].is_string());
+    let render = |id| {
+        let entries = crate::plugin_api::extensions::visible_for_slot("message_accessory");
+        crate::plugin_api::message_accessories::resolve(2, id, entries, || None)
+    };
+    for (event, data, label) in [
+        (
+            "CHANNEL_CREATE",
+            r#"{"id":"24","guild_id":"100","type":0,"name":"news"}"#,
+            "news",
+        ),
+        (
+            "CHANNEL_UPDATE",
+            r#"{"id":"24","guild_id":"100","type":0,"name":"events"}"#,
+            "events",
+        ),
+        ("CHANNEL_DELETE", r#"{"id":"24","guild_id":"100"}"#, "unknown channel"),
+        (
+            "THREAD_LIST_SYNC",
+            r#"{"guild_id":"100","threads":[{"id":"24","type":11,"name":"notes"}]}"#,
+            "notes",
+        ),
+        (
+            "THREAD_UPDATE",
+            r#"{"id":"24","guild_id":"100","type":11,"name":"archive"}"#,
+            "archive",
+        ),
+        ("THREAD_DELETE", r#"{"id":"24","guild_id":"100"}"#, "unknown channel"),
+    ] {
+        state::ingest(event, data);
+        rig.after(event, data);
+        render(6);
+        rig.pump();
+        let entry = render(6).into_iter().find_map(|child| child.entry).unwrap();
+        assert_eq!(
+            entry.meta["node"]["children"][1]["children"][1]["text"], label,
+            "{event}"
+        );
+    }
+    let rename = r#"{"id":"100","name":"New Club"}"#;
+    state::ingest("GUILD_UPDATE", rename);
+    rig.after("GUILD_UPDATE", rename);
+    render(6);
+    rig.pump();
+    let entry = render(6).into_iter().find_map(|child| child.entry).unwrap();
+    assert_eq!(entry.meta["node"]["children"][0]["children"][1]["text"], "New Club");
     for (kind, icon) in [(2, "VoiceNormal"), (5, "Announcements"), (11, "Thread"), (15, "Forum")] {
         let channel = json!({"id":"24","guild_id":"100","name":"events","type":kind});
         state::ingest("CHANNEL_CREATE", &channel.to_string());
@@ -16638,6 +16683,15 @@ fn better_forwards_shows_private_channel_icons_and_names() {
         assert_eq!(row["children"][1]["color"], "theme:text-muted");
         assert_eq!(row["children"][1]["text"], label);
         assert!(row["children"][0]["src"].as_str().unwrap().contains(image));
+        if id == "22" {
+            let rename = r#"{"id":"8","type":1,"nickname":"Ace"}"#;
+            state::ingest("RELATIONSHIP_UPDATE", rename);
+            rig.after("RELATIONSHIP_UPDATE", rename);
+            render(8);
+            rig.pump();
+            let entry = render(8).into_iter().find_map(|child| child.entry).unwrap();
+            assert_eq!(entry.meta["node"]["children"][0]["children"][1]["text"], "Ace, Sam");
+        }
     }
     state::ingest("CHANNEL_CREATE", r#"{"id":"25","type":1,"recipient_ids":["99"]}"#);
     state::ingest("CHANNEL_CREATE", r#"{"id":"26","type":3,"name":"Team"}"#);

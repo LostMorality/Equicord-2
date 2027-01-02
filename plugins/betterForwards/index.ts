@@ -59,9 +59,16 @@ interface CachedMessage {
 }
 
 const cachedMessages = new Map<string, CachedMessage>();
+const footers = new Map<string, Set<string>>();
 let midnight: number | undefined;
 let labelLocale = "";
 let labels: Record<string, string> = {};
+
+function refreshFooters({ id }: { id: string }) {
+    for (const [messageId, ids] of footers) {
+        if (ids.has(id)) refreshMessageAccessories(messageId);
+    }
+}
 
 function localDay(date: Date) {
     return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
@@ -126,6 +133,11 @@ definePlugin({
 
             const source = ChannelStore.getChannel(ref.channel_id);
             const guildId = ref.guild_id ?? source?.guild_id;
+            footers.delete(message.id);
+            if (footers.size >= 512) footers.delete(footers.keys().next().value!);
+            const ids = new Set<string>([ref.channel_id, message.channel_id]);
+            if (guildId) ids.add(guildId);
+            footers.set(message.id, ids);
             const targetGuild = channel?.guild_id ?? message.guild_id;
             const guild = guildId && guildId !== targetGuild ? GuildStore.getGuild(guildId) : null;
             let name = guildId ? "unknown channel" : "Unknown User";
@@ -141,6 +153,7 @@ definePlugin({
                 for (const recipient of group && source.name ? [] : recipients ?? []) {
                     const id = typeof recipient === "string" ? recipient : recipient?.id;
                     if (!id) continue;
+                    ids.add(id);
                     const user = UserStore.getUser(id) ?? (typeof recipient === "object" ? recipient : undefined);
                     if (!group && !user) continue;
                     const label = RelationshipStore.getRelationship(id)?.nickname || user?.global_name || user?.username;
@@ -248,12 +261,29 @@ definePlugin({
         clearTimeout(midnight);
         midnight = undefined;
         cachedMessages.clear();
+        footers.clear();
     },
 
     gateway: {
         READY() {
             cachedMessages.clear();
+            footers.clear();
         },
+        CHANNEL_CREATE: refreshFooters,
+        CHANNEL_UPDATE: refreshFooters,
+        CHANNEL_DELETE: refreshFooters,
+        THREAD_CREATE: refreshFooters,
+        THREAD_UPDATE: refreshFooters,
+        THREAD_DELETE: refreshFooters,
+        THREAD_LIST_SYNC({ guild_id }) {
+            refreshFooters({ id: guild_id });
+        },
+        GUILD_CREATE: refreshFooters,
+        GUILD_UPDATE: refreshFooters,
+        GUILD_DELETE: refreshFooters,
+        RELATIONSHIP_ADD: refreshFooters,
+        RELATIONSHIP_UPDATE: refreshFooters,
+        RELATIONSHIP_REMOVE: refreshFooters,
         MESSAGE_DELETE({ id }) {
             cachedMessages.delete(id);
         },
