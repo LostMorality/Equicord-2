@@ -4,9 +4,10 @@ import { showNotification } from "@api/Notifications";
 import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
 import * as Storage from "@api/Storage";
-import { GuildStore } from "@api/Stores";
+import { GuildStore, UserStore } from "@api/Stores";
 import { getCachedUser } from "@api/Users";
 import { Devs } from "@utils/constants";
+import { uniqueUsername } from "@utils/discord";
 import { log } from "@utils/Logger";
 import { openUserProfile } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
@@ -71,7 +72,7 @@ type Lists = {
 interface Relationship {
     id: string;
     type: number;
-    user?: { username: string; };
+    user?: { username: string; discriminator?: string; };
 }
 
 interface Group {
@@ -93,7 +94,7 @@ interface Guild {
 
 interface Ready {
     user?: { id: string; };
-    users?: { id: string; username: string; }[];
+    users?: { id: string; username: string; discriminator?: string; }[];
     guilds?: Guild[];
     private_channels?: Group[];
     relationships?: Relationship[];
@@ -140,11 +141,12 @@ function notify(text: string, userId?: string, iconUrl?: string) {
 }
 
 async function notifyUser(id: string, name: string | undefined, text: (name: string) => string) {
+    name = uniqueUsername(UserStore.getUser(id)) ?? name;
     if (name) return notify(text(name), id);
     const current = generation;
     const user = await RestAPI.get(`/users/${id}`).then(res => res.body).catch(() => undefined);
     if (current !== generation) return;
-    notify(text(user?.username ?? id), id, user?.avatar ? `https://cdn.discordapp.com/avatars/${id}/${user.avatar}.png` : undefined);
+    notify(text(uniqueUsername(user) ?? id), id, user?.avatar ? `https://cdn.discordapp.com/avatars/${id}/${user.avatar}.png` : undefined);
 }
 
 function save() {
@@ -158,14 +160,14 @@ function save() {
     ]).catch(error => log.warn("Could not save relationships", error));
 }
 
-function groupName(group: Group, users?: Map<string, string>) {
+function groupName(group: Group, users?: Map<string, { username: string }>) {
     if (group.name) return group.name;
     if (group.recipients?.length) return group.recipients.map(r => r.username).join(", ");
-    return (group.recipient_ids ?? []).map(id => users?.get(id) ?? getCachedUser(id)?.username).filter(Boolean).join(", ");
+    return (group.recipient_ids ?? []).map(id => users?.get(id)?.username ?? getCachedUser(id)?.username).filter(Boolean).join(", ");
 }
 
 function track({ id, type, user }: Relationship) {
-    const name = user?.username || lists.friends[id] || lists.requests[id] || getCachedUser(id)?.username || "";
+    const name = uniqueUsername(user) || lists.friends[id] || lists.requests[id] || getCachedUser(id)?.username || "";
     delete lists.friends[id];
     delete lists.requests[id];
     if (type === 1) lists.friends[id] = name;
@@ -221,7 +223,7 @@ async function syncAndRunChecks(ready?: Ready) {
         guildIcons.clear();
         groupIcons.clear();
         lists = { guilds: {}, groups: {}, friends: {}, requests: {} };
-        const users = new Map(ready?.users?.map(u => [u.id, u.username]));
+        const users = new Map(ready?.users?.map(u => [u.id, u]));
         for (const g of guilds) {
             const old = oldGuilds?.get(g.id);
             const name = g.properties?.name ?? g.name ?? old?.name ?? legacy?.guilds[g.id];
@@ -237,8 +239,7 @@ async function syncAndRunChecks(ready?: Ready) {
             if (ch.icon) groupIcons.set(ch.id, `https://cdn.discordapp.com/channel-icons/${ch.id}/${ch.icon}.png`);
         }
         for (const rel of relationships) {
-            const username = users.get(rel.id);
-            track(!rel.user && username ? { ...rel, user: { username } } : rel);
+            track({ ...rel, user: rel.user ?? users.get(rel.id) });
         }
         save();
         if (!settings.store.offlineRemovals) return;

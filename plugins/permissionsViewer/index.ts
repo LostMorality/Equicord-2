@@ -6,6 +6,7 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PermissionStore, UserStore } from "@api/Stores";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs, PermissionsBits } from "@utils/constants";
+import { uniqueUsername } from "@utils/discord";
 import { memberRoleEvents, memberRoles as currentRoles } from "@utils/memberRoles";
 import { openModal, showAlert } from "@utils/modal";
 import { formatRoleColor, getRoleMemberIds, viewRoleIcon } from "@utils/roleContext";
@@ -120,12 +121,6 @@ function roleColorHex(color?: number): string {
         return `#${color.toString(16).padStart(6, "0")}`;
     }
     return "#99aab5";
-}
-
-function uniqueUsername(user?: { username?: string; discriminator?: string }): string | undefined {
-    if (!user?.username) return;
-    const { username, discriminator } = user;
-    return discriminator && discriminator !== "0" ? `${username}#${discriminator}` : username;
 }
 
 const settings = definePluginSettings({

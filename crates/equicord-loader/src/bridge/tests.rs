@@ -6166,7 +6166,7 @@ fn relationship_notifier_fetches_removed_users_it_has_no_name_for() {
     rest::set_test_mock(Some(|req: &Value| {
         let (status, text) = match req["path"].as_str().unwrap() {
             "/users/848339671629299742" => (200, r#"{"username":"thororen","avatar":"hash"}"#),
-            "/users/1" => (200, r#"{"username":"nobody"}"#),
+            "/users/1" => (200, r#"{"username":"nobody","discriminator":"1234"}"#),
             _ => (404, "{}"),
         };
         Ok(rest::Response {
@@ -6208,13 +6208,31 @@ fn relationship_notifier_fetches_removed_users_it_has_no_name_for() {
         [
             "You are no longer friends with thororen.",
             "You are no longer friends with 2.",
-            "Friend request from nobody has been revoked.",
+            "Friend request from nobody#1234 has been revoked.",
         ]
     );
     assert!(entries[0].to_string().contains("/avatars/848339671629299742/hash.png"));
     rig.after("RELATIONSHIP_REMOVE", r#"{"id":"848339671629299742","type":3}"#);
     rig.pump();
     assert_eq!(drain()[0]["body"], "A friend request from thororen has been removed.");
+    rig.after(
+        "RELATIONSHIP_ADD",
+        r#"{"id":"1","type":1,"user":{"username":"nobody","discriminator":"0123"}}"#,
+    );
+    rig.after("RELATIONSHIP_REMOVE", r#"{"id":"1","type":1}"#);
+    rig.pump();
+    assert_eq!(drain()[0]["body"], "nobody#0123 removed you as a friend.");
+    state::ingest(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"10","user":{"id":"1","username":"renamed","discriminator":"0"}}"#,
+    );
+    rig.after(
+        "RELATIONSHIP_ADD",
+        r#"{"id":"1","type":3,"user":{"username":"nobody"}}"#,
+    );
+    rig.after("RELATIONSHIP_REMOVE", r#"{"id":"1","type":3}"#);
+    rig.pump();
+    assert_eq!(drain()[0]["body"], "A friend request from renamed has been removed.");
     rig.after("RELATIONSHIP_REMOVE", r#"{"id":"3","type":1}"#);
     rig.after("READY", &ready.to_string());
     rig.pump();
