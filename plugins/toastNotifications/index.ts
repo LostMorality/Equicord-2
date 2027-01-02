@@ -4,7 +4,8 @@ import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PresenceStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { getLegacyUserSetting } from "@api/UserSettings";
 import { Devs, EquicordDevs } from "@utils/constants";
-import { inlineReply } from "@utils/inlineMarkdown";
+import { messagePreview } from "@utils/inlineMarkdown";
+import { defaultAvatarIndex } from "@utils/mentionAccessory";
 import { openChannel, showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -21,7 +22,7 @@ let notifyFor: string[] = [];
 function avatarUrl(user: Record<string, any>): string {
     return user.avatar
         ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`
-        : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(user.id) >> 22n) % 6n)}.png`;
+        : `https://cdn.discordapp.com/embed/avatars/${defaultAvatarIndex(user.id, user.discriminator)}.png`;
 }
 
 function toastOptions() {
@@ -287,17 +288,8 @@ definePlugin({
                 const rawGroup = ch.name?.trim() || (recipients?.map((user: any) => user?.username).filter(Boolean).slice(0, 3).join(", ") ?? "");
                 place = rawGroup.length > 20 ? `${rawGroup.slice(0, 20)}...` : rawGroup;
             }
-            const text = typeof msg.content === "string" ? msg.content : "";
-            let body = inlineReply({
-                content: text.length > 500 ? `${text.slice(0, 500)}...` : text,
-                channel_id: ch.id,
-                mentions: msg.mentions,
-            });
-            if (!body) {
-                if (Array.isArray(msg.attachments) && msg.attachments.length > 0) body = "[Attachment]";
-                else if (Array.isArray(msg.sticker_items) && msg.sticker_items.length > 0) body = "[Sticker]";
-                else if (Array.isArray(msg.embeds) && msg.embeds.length > 0) body = "[Embed]";
-            }
+            const text = messagePreview(msg);
+            const body = text.length > 500 ? `${text.slice(0, 500)}...` : text;
             showNotification({
                 title: place || author,
                 body: place ? `${author}: ${body}` : body,

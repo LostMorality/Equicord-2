@@ -7649,6 +7649,53 @@ fn toast_previews_use_server_names_and_leave_code_and_hidden_channels_alone() {
 }
 
 #[test]
+fn toast_previews_show_media_names_and_hide_spoilers() {
+    use crate::api::state;
+
+    let mut rig = Rig::new();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"848339671629299742"},"private_channels":[{"id":"11","type":1}]}"#,
+    );
+    let plugin = "ToastNotifications";
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name ToastNotifications\n"))
+        .unwrap();
+    settings_model::set("plugins.ToastNotifications.enabled", true);
+    rig.load(
+        plugin,
+        &[
+            "((equicord)=>{\n",
+            code,
+            r#"
+        })({...equicord,notifications:{...equicord.notifications,
+            show: data => equicord.storage.set("notice",data)}});
+        "#,
+        ]
+        .concat(),
+    );
+    for (mut message, expected) in [
+        (json!({"attachments":[{"filename":"draft.txt"}]}), "draft.txt"),
+        (json!({"attachments":[{"filename":"SPOILER_map.png"}]}), "[spoiler]"),
+        (
+            json!({"embeds":[{"title":"**Update** ||hidden||"}]}),
+            "Update [spoiler]",
+        ),
+        (json!({"embeds":[{"description":"hidden","spoiler":true}]}), "[spoiler]"),
+        (json!({"sticker_items":[{"name":"Wave"}]}), "Wave"),
+    ] {
+        message["channel_id"] = json!("11");
+        message["author"] = json!({"id":"1","username":"nobody","discriminator":"0003"});
+        rig.after("MESSAGE_CREATE", &message.to_string());
+        let notice = &rig.storage(plugin)["notice"];
+        assert_eq!(notice["body"], expected);
+        assert_eq!(notice["icon"], "https://cdn.discordapp.com/embed/avatars/3.png");
+    }
+    state::reset();
+}
+
+#[test]
 fn toast_notifications_check_native_streamer_mode_for_each_message() {
     use crate::api::state;
     use crate::plugin_api::notifications::{CARDS, card};
@@ -41069,7 +41116,10 @@ fn sidebar_chat_keeps_message_changes_while_loading_history() {
     rig.after("MESSAGE_DELETE", r#"{"channel_id":"154","id":"2"}"#);
     rig.after("MESSAGE_DELETE_BULK", r#"{"channel_id":"154","ids":["3"]}"#);
     for _ in 0..2 {
-        rig.after("MESSAGE_CREATE", r#"{"channel_id":"154","id":"4","content":"new"}"#);
+        rig.after(
+            "MESSAGE_CREATE",
+            r#"{"channel_id":"154","id":"4","content":"new ||secret||"}"#,
+        );
     }
     rig.after("MESSAGE_CREATE", r#"{"channel_id":"155","id":"5","content":"other"}"#);
     rig.pump();
@@ -41088,7 +41138,7 @@ fn sidebar_chat_keeps_message_changes_while_loading_history() {
     let jump = &panel["children"][1]["children"][1]["action"];
     rig.click("header_bar", plugin, "sidebar-chat", json!({"action":jump}));
     rig.click("header_bar", plugin, "sidebar-chat", json!({"action":"jump:2"}));
-    assert_eq!(lines, ["Ada: edited", "Unknown: new"]);
+    assert_eq!(lines, ["Ada: edited", "Unknown: new [spoiler]"]);
     assert_eq!(rig.storage(plugin)["jump"], json!(["154", "17", "1"]));
     let switch = panel["children"].as_array().unwrap().last().unwrap()["children"]
         .as_array()

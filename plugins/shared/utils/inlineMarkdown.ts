@@ -91,6 +91,17 @@ export function messageMarkdown(text: string, guildId: string | undefined, menti
     return blocks.length === 1 ? blocks[0] : { type: "stack", gap: 2, children: blocks };
 }
 
+export function messagePreview(message: Record<string, any>): string {
+    const text = inlineReply(message);
+    if (text) return text;
+    const file = message.attachments?.[0];
+    if (file) return file.spoiler || file.filename?.startsWith?.("SPOILER_") ? "[spoiler]" : String(file.filename || "Attachment");
+    const embed = message.embeds?.[0];
+    if (embed) return embed.spoiler ? "[spoiler]" : inlineReply({ ...message, content: embed.title || embed.description }) || "Embed";
+    const sticker = message.sticker_items?.[0];
+    return sticker ? String(sticker.name || "Sticker") : "";
+}
+
 export function inlineReply(message: Record<string, any>, parts?: Equicord.MemberListDecoration["inline"]) {
     const text = String(message.content ?? "").replace(/\|\|[\s\S]*?(?:\|\||$)/g, "[spoiler]").trim();
     if (!text || !/[<*`#]/.test(text)) return text;

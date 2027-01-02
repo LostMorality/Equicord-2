@@ -2,7 +2,7 @@ import { definePluginSettings } from "@api/Settings";
 import { addMessageAccessory, refreshMessageAccessories, removeMessageAccessory } from "@api/MessageAccessories";
 import { RestAPI } from "@api/RestAPI";
 import { MessageStore, RelationshipStore } from "@api/Stores";
-import { inlineReply } from "@utils/inlineMarkdown";
+import { messagePreview } from "@utils/inlineMarkdown";
 import { linkedChannel, messageLinks } from "@utils/messageLinks";
 import { Devs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
@@ -58,18 +58,7 @@ const settings = definePluginSettings({
 function previewText(msg: Record<string, any>, compact: boolean, fallback?: string) {
     if (msg.deleted || (msg.author?.id && RelationshipStore.getRelationship(msg.author.id)?.type === 2)) return;
     const author = msg.author?.global_name || msg.author?.username || fallback;
-    let text = inlineReply(msg);
-    if (!text) {
-        const file = msg.attachments?.[0];
-        const embed = msg.embeds?.[0];
-        if (file) {
-            text = file.spoiler || file.filename?.startsWith?.("SPOILER_") ? "[spoiler]" : file.filename || "Attachment";
-        } else if (embed) {
-            text = embed.spoiler ? "[spoiler]" : inlineReply({ ...msg, content: embed.title || embed.description }) || "Embed";
-        } else {
-            text = msg.sticker_items?.[0]?.name || "No text";
-        }
-    }
+    const text = messagePreview(msg) || "No text";
     const body = compact ? text.replace(/\s+/g, " ") : text;
     const tooltip = author ? author + (compact ? ": " : "\n") + body : body;
     return tooltip.length > 500 ? tooltip.slice(0, 499) + "…" : tooltip;

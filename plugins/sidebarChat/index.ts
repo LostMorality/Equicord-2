@@ -4,6 +4,7 @@ import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, MessageStore, PermissionStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
 import { Devs, EquicordDevs, PermissionsBits } from "@utils/constants";
+import { messagePreview } from "@utils/inlineMarkdown";
 import { openChannel, openExternal, showToast } from "@utils/native";
 import definePlugin, { OptionType } from "@utils/types";
 
@@ -174,7 +175,7 @@ function panel(name: string): Equicord.UiNode | null {
                     children: [
                         {
                             type: "text" as const, flexGrow: 1,
-                            text: `${message.author?.global_name || message.author?.username || "Unknown"}: ${String(message.content || "[Attachment]").slice(0, 160)}`,
+                            text: `${message.author?.global_name || message.author?.username || "Unknown"}: ${(messagePreview(message) || "No text").slice(0, 160)}`,
                         },
                         {
                             type: "button" as const, label: "", id: `jump-${message.id}`, action: `jump:${message.id}`,
