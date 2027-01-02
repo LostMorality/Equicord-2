@@ -23296,6 +23296,21 @@ fn user_voice_show_refreshes_participant_names_and_departures() {
             r#"{"guild_id":"10","members":[{"user":{"id":"201","username":"Bob","global_name":"Latest"}}]}"#,
             "Latest",
         ),
+        (
+            "RELATIONSHIP_ADD",
+            r#"{"id":"201","type":1,"user":{"id":"201","username":"Bob","global_name":"Friend"}}"#,
+            "Friend",
+        ),
+        (
+            "RELATIONSHIP_UPDATE",
+            r#"{"id":"201","user":{"id":"201","username":"Bob","global_name":"Contact"}}"#,
+            "Contact",
+        ),
+        (
+            "CHANNEL_RECIPIENT_ADD",
+            r#"{"channel_id":"21","user":{"id":"201","username":"Bob","global_name":"Joined"}}"#,
+            "Joined",
+        ),
     ] {
         state::ingest(event, data);
         assert_eq!(state::query("user", "201", "")["global_name"], name, "{event}");

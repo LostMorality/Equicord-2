@@ -89,6 +89,10 @@ function participantChanged(user?: { id: string; username?: string; global_name?
     refreshChannel({ id: channel });
 }
 
+function participantUpdate({ user }: { user?: Parameters<typeof participantChanged>[0] }) {
+    participantChanged(user);
+}
+
 function refreshChannel({ id: channel }: { id: string }) {
     for (const [id, current] of channels) {
         if (current === channel) refreshRows(id);
@@ -168,12 +172,11 @@ definePlugin({
         PASSIVE_UPDATE_V2({ updated_voice_states, removed_voice_states }) {
             if (updated_voice_states?.length || removed_voice_states?.length) hydrate();
         },
-        GUILD_MEMBER_ADD({ user }) {
-            participantChanged(user);
-        },
-        GUILD_MEMBER_UPDATE({ user }) {
-            participantChanged(user);
-        },
+        GUILD_MEMBER_ADD: participantUpdate,
+        GUILD_MEMBER_UPDATE: participantUpdate,
+        RELATIONSHIP_ADD: participantUpdate,
+        RELATIONSHIP_UPDATE: participantUpdate,
+        CHANNEL_RECIPIENT_ADD: participantUpdate,
         GUILD_MEMBERS_CHUNK({ members }) {
             for (const member of members ?? []) participantChanged(member.user);
         },
