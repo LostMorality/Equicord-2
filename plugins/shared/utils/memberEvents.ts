@@ -1,6 +1,6 @@
 type Member = Record<string, any>;
 
-export function memberEvents(update: (guildId: string, members: Member[]) => void): Record<string, Equicord.Listener> {
+export function memberEvents(update: (guildId: string, members: Member[]) => void) {
     function batch(guildId: string, members?: Member[], nested?: Member[]) {
         if (!guildId) return;
         const rows: Member[] = [];
@@ -77,5 +77,5 @@ export function memberEvents(update: (guildId: string, members: Member[]) => voi
             }
             if (members.length) update(guild_id, members);
         },
-    };
+    } satisfies Record<string, Equicord.Listener>;
 }

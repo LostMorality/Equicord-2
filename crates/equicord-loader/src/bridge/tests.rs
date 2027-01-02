@@ -4368,6 +4368,13 @@ fn typing_indicator_targets_sidebar_rows_and_clears_threads() {
             .contains("/guilds/10/users/204/avatars/guild_face.")
     );
     assert_eq!(rows["13"]["dots"], true);
+    rig.after(
+        "PASSIVE_UPDATE_V2",
+        r#"{"guild_id":"10","updated_members":[{"user_id":"204","nick":"Reader","avatar":"new_face"}]}"#,
+    );
+    let rows = &rig.storage(plugin)["rows"];
+    assert_eq!(rows["13"]["avatars"][0]["name"], "Reader");
+    assert!(rows["13"]["avatars"][0]["url"].as_str().unwrap().contains("/new_face."));
     settings_model::put(mode, json!(1));
     rig.engine.handle(Task::Setting(mode.into()));
     assert_eq!(rig.storage(plugin)["rows"]["13"]["avatars"], json!([]));
@@ -4516,6 +4523,17 @@ fn typing_tweaks_group_names_and_follow_the_active_composer() {
     state::ingest("GUILD_ROLE_DELETE", deleted);
     rig.after("GUILD_ROLE_DELETE", deleted);
     assert_eq!(typing_tweaks::current_state().users[0].role_color, None);
+    rig.after(
+        "GUILD_MEMBERS_CHUNK",
+        r#"{"guild_id":"10","members":[{"user":{"id":"101"},"roles":["3"],"nick":"Reader"}]}"#,
+    );
+    rig.after(
+        "VOICE_STATE_UPDATE",
+        r#"{"guild_id":"20","user_id":"101","member":{"nick":"Elsewhere","roles":[]}}"#,
+    );
+    let current = typing_tweaks::current_state();
+    assert_eq!(current.users[0].name, "Reader");
+    assert_eq!(current.users[0].role_color.as_deref(), Some("#0000ff"));
     let key = "plugins.TypingTweaks.amITyping";
     settings_model::set(key, true);
     rig.engine.handle(Task::Setting(key.into()));

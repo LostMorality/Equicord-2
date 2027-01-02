@@ -1,4 +1,5 @@
 import { ChannelStore, SelectedChannelStore, UserStore } from "@api/Stores";
+import { memberEvents } from "@utils/memberEvents";
 
 interface Typist {
     id: string;
@@ -41,10 +42,36 @@ export function trackTyping(refresh: () => void) {
         refresh();
     }
 
+    const members = memberEvents((guildId, rows) => {
+        if (!channels.size) return;
+        const updates = new Map<string, Record<string, any>>();
+        for (const row of rows) {
+            const id = row?.user?.id ?? row?.user_id;
+            if (id) updates.set(id, row);
+        }
+        let changed = false;
+        for (const [channelId, users] of channels) {
+            for (const typist of users.values()) {
+                const member = updates.get(typist.id);
+                if (!member || ChannelStore.getChannel(channelId)?.guild_id !== guildId) continue;
+                const { user, nick, avatar, roles } = member;
+                if (nick !== undefined) typist.nick = nick;
+                if (avatar !== undefined) typist.memberAvatar = avatar;
+                if (Array.isArray(roles)) typist.roles = roles;
+                if (user?.avatar !== undefined) typist.avatar = user.avatar;
+                typist.discriminator = user?.discriminator ?? typist.discriminator;
+                typist.displayName = user?.global_name || user?.username || typist.displayName;
+                changed = true;
+            }
+        }
+        if (changed) refresh();
+    });
+
     return {
         channels, clear,
         get current() { return current ?? SelectedChannelStore.getChannelId(); },
         gateway: {
+            ...members,
             READY: clear,
             "equicord:channel-select"({ channelId }: { channelId: string; }) {
                 current = channelId;
@@ -70,24 +97,10 @@ export function trackTyping(refresh: () => void) {
                 channels.set(channel_id, users);
                 refresh();
             },
-            GUILD_MEMBER_UPDATE({ guild_id, user, nick, avatar, roles }: Record<string, any>) {
-                if (!guild_id || !user?.id) return;
-                let changed = false;
-                for (const [channelId, users] of channels) {
-                    const typist = users.get(user.id);
-                    if (!typist || ChannelStore.getChannel(channelId)?.guild_id !== guild_id) continue;
-                    if (nick !== undefined) typist.nick = nick;
-                    if (avatar !== undefined) typist.memberAvatar = avatar;
-                    if (Array.isArray(roles)) typist.roles = roles;
-                    if (user.avatar !== undefined) typist.avatar = user.avatar;
-                    typist.discriminator = user.discriminator ?? typist.discriminator;
-                    typist.displayName = user.global_name || user.username || typist.displayName;
-                    changed = true;
-                }
-                if (changed) refresh();
-            },
-            MESSAGE_CREATE({ channel_id, author }: Record<string, any>) {
+            MESSAGE_CREATE(message: Record<string, any>) {
+                const { channel_id, author } = message;
                 if (author?.id) remove(channel_id, author.id);
+                if (channels.size) members.MESSAGE_CREATE(message);
             },
             CHANNEL_DELETE({ id }: Record<string, any>) { remove(id); },
             THREAD_DELETE({ id }: Record<string, any>) { remove(id); },

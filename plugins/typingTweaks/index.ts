@@ -106,7 +106,10 @@ definePlugin({
     settings,
     gateway: {
         ...typing.gateway,
-        GUILD_CREATE: refreshRoles,
+        GUILD_CREATE(guild) {
+            typing.gateway.GUILD_CREATE(guild);
+            refreshRoles(guild);
+        },
         GUILD_UPDATE: refreshRoles,
         GUILD_ROLE_CREATE: refreshRoles,
         GUILD_ROLE_UPDATE: refreshRoles,
