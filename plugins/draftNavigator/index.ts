@@ -18,6 +18,7 @@ let removeBtn: (() => void) | undefined;
 let modal: Equicord.CustomModalHandle | undefined;
 let search = "";
 let account: string | undefined;
+const recipientNames = new Map<string, string>();
 
 function getChannelDetails(channel: any, channelId: string) {
     if (!channel) {
@@ -29,7 +30,9 @@ function getChannelDetails(channel: any, channelId: string) {
         const recipients = (Array.isArray(members) ? members : []).map(recipient => {
             const id = recipient?.id ?? recipient;
             const user = UserStore.getUser(id) ?? recipient;
-            return user?.global_name || user?.username || String(id);
+            const name = user?.global_name || user?.username || String(id);
+            if (!channel.name) recipientNames.set(id, name);
+            return name;
         }).join(", ");
         return {
             name: channel.name || recipients || "Direct message",
@@ -44,6 +47,7 @@ function getChannelDetails(channel: any, channelId: string) {
 }
 
 function getDrafts(): DraftEntry[] {
+    recipientNames.clear();
     if (!UserStore.getCurrentUser()?.id) return [];
     const drafts: DraftEntry[] = [];
     for (const { channelId, draft, timestamp } of DraftStore.getDrafts()) {
@@ -109,6 +113,7 @@ function buildBody(): Equicord.UiNode {
 function closeDraftNavigator() {
     modal?.close();
     modal = undefined;
+    recipientNames.clear();
     account = undefined;
     search = "";
 }
@@ -117,6 +122,12 @@ function refreshDrafts() {
     if (!modal) return;
     if (account !== UserStore.getCurrentUser()?.id) return closeDraftNavigator();
     modal.update({ body: buildBody() });
+}
+
+function refreshRecipient(id?: string) {
+    if (!modal || !id || !recipientNames.has(id)) return;
+    const user = UserStore.getUser(id);
+    if (user && recipientNames.get(id) !== (user.global_name || user.username || id)) refreshDrafts();
 }
 
 function openDraftNavigator() {
@@ -143,6 +154,7 @@ function openDraftNavigator() {
         onClose() {
             if (modal !== opened) return;
             modal = undefined;
+            recipientNames.clear();
             account = undefined;
             search = "";
         },
@@ -187,6 +199,15 @@ definePlugin({
         READY: refreshDrafts,
         READY_SUPPLEMENTAL: refreshDrafts,
         USER_UPDATE: refreshDrafts,
+        MESSAGE_CREATE({ author }) {
+            refreshRecipient(author?.id);
+        },
+        GUILD_MEMBER_UPDATE({ user }) {
+            refreshRecipient(user?.id);
+        },
+        RELATIONSHIP_UPDATE({ id }) {
+            refreshRecipient(id);
+        },
         GUILD_CREATE: refreshDrafts,
         GUILD_UPDATE: refreshDrafts,
         GUILD_DELETE: refreshDrafts,

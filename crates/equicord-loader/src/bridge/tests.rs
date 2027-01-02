@@ -31206,7 +31206,14 @@ fn random_voice_menu_pages_servers_and_updates_filters_without_joining() {
 
 #[test]
 fn draft_navigator_searches_full_drafts_and_channel_details() {
+    use crate::api::state;
+
     let mut rig = Rig::new();
+    state::reset();
+    state::ingest(
+        "READY",
+        r#"{"user":{"id":"1"},"users":[{"id":"7","global_name":"Ada"}]}"#,
+    );
     let plugin = "DraftNavigator";
     let (_, code) = BUILTIN
         .iter()
@@ -31231,7 +31238,7 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
                 {channelId:"12", draft:"x".repeat(510)+"long tail", timestamp:4},
                 {channelId:"99", draft:"  ", timestamp:5},
             ]},
-            stores: {...equicord.stores, me:()=>({id:"1"}), user:id=>id === "7" ? {id,global_name:"Ada"} : undefined,
+            stores: {...equicord.stores,
                 guild:()=>({name:"Workshop"}),
                 channel:id=>({
                     "12":{type:0,name:"general",guild_id:"20",parent_id:"21"},
@@ -31283,12 +31290,26 @@ fn draft_navigator_searches_full_drafts_and_channel_details() {
         assert_eq!(result[0], "1 of 4 drafts", "{query}: {result}");
         assert_eq!(result[1][0][0], name);
     }
-    rig.after("test:filter", r#"{"query":"absent"}"#);
+    rig.after("test:filter", r#"{"query":"new name"}"#);
     rig.pump();
     assert_eq!(
         rig.storage(plugin)["result"],
         json!(["0 of 4 drafts", "No matching drafts."])
     );
+    let message = r#"{"channel_id":"33","id":"123","author":{"id":"7","username":"nobody","global_name":"New Name"}}"#;
+    state::ingest("MESSAGE_CREATE", message);
+    rig.after("MESSAGE_CREATE", message);
+    rig.pump();
+    assert_eq!(
+        rig.storage(plugin)["result"],
+        json!(["1 of 4 drafts", [["New Name", "jump:33", false]]])
+    );
+    let member = r#"{"guild_id":"20","user":{"id":"7","username":"nobody","global_name":null}}"#;
+    state::ingest("GUILD_MEMBER_UPDATE", member);
+    rig.after("GUILD_MEMBER_UPDATE", member);
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["result"][0], "0 of 4 drafts");
+    state::reset();
 }
 
 #[test]
