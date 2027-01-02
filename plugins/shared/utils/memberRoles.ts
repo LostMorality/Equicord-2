@@ -26,7 +26,10 @@ function updateMembers(guildId: string, members: unknown, nested?: unknown) {
     return changed;
 }
 
-export function memberRoleEvents(refresh: (userId?: string) => void = () => {}): Record<string, Equicord.Listener> {
+export function memberRoleEvents(
+    refresh: (userId?: string) => void = () => {},
+    refreshRoles: () => void = refresh,
+): Record<string, Equicord.Listener> {
     function memberChanged(data: Record<string, any>, event: string) {
         if (!updateMember(data.guild_id, data, event === "GUILD_MEMBER_REMOVE")) return;
         refresh(data.user?.id ?? data.user_id);
@@ -86,14 +89,14 @@ export function memberRoleEvents(refresh: (userId?: string) => void = () => {}):
             }
             if (changed) refresh();
         },
-        GUILD_ROLE_CREATE: () => refresh(),
-        GUILD_ROLE_UPDATE: () => refresh(),
+        GUILD_ROLE_CREATE: () => refreshRoles(),
+        GUILD_ROLE_UPDATE: () => refreshRoles(),
         GUILD_ROLE_DELETE({ guild_id, role_id }) {
             for (const [key, roles] of memberRoles) {
                 if (key.startsWith(guild_id + ":") && roles?.includes(role_id))
                     memberRoles.set(key, roles.filter(id => id !== role_id));
             }
-            refresh();
+            refreshRoles();
         },
     };
 }

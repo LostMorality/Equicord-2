@@ -26,7 +26,7 @@ definePlugin({
     gateway: memberRoleEvents(() => {
         if (isPluginEnabled("RoleColorEverywhere") && Settings.plugins.RoleColorEverywhere?.chatMentions !== false)
             refreshMessageAccessories();
-    }),
+    }, refreshMessageAccessories),
 
     start() {
         addMentionAccessory("MentionAvatars");

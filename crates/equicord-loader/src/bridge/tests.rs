@@ -20955,6 +20955,46 @@ fn role_color_everywhere_shares_mention_colors_with_avatars() {
 }
 
 #[test]
+fn mention_avatars_refresh_role_icons_without_role_colors() {
+    use crate::api::state;
+    use crate::plugin_api::{extensions, message_accessories};
+    let mut rig = Rig::new();
+    state::reset();
+    state::ingest("GUILD_CREATE", r#"{"id":"300","roles":[]}"#);
+    rig.builtin("MentionAvatars");
+    let view = rig.message_accessory("MentionAvatars", 31, 441, json!({"guild_id":"300","content":"<@&102>"}));
+    assert_eq!(view["children"][0]["children"][1]["text"], "@102");
+    let render = || {
+        let entries = extensions::visible_for_slot("message_accessory");
+        message_accessories::resolve(31, 441, entries, || None)
+    };
+    for (event, name, icon) in [
+        ("GUILD_ROLE_CREATE", "Admin", "shield"),
+        ("GUILD_ROLE_UPDATE", "Staff", "star"),
+        ("GUILD_ROLE_DELETE", "102", ""),
+    ] {
+        let data = if icon.is_empty() {
+            json!({"guild_id":"300","role_id":"102"})
+        } else {
+            json!({"guild_id":"300","role":{"id":"102","name":name,"icon":icon}})
+        };
+        state::ingest(event, &data.to_string());
+        rig.after(event, &data.to_string());
+        render();
+        rig.pump();
+        let entry = render().into_iter().find_map(|child| child.entry).unwrap();
+        let cells = &entry.meta["node"]["children"][0]["children"];
+        assert_eq!(cells[1]["text"], format!("@{name}"));
+        if icon.is_empty() {
+            assert_eq!(cells[0]["icon"], "icons/ShieldUser.svg");
+        } else {
+            assert!(cells[0]["src"].as_str().unwrap().contains(&format!("/{icon}.webp")));
+        }
+    }
+    state::reset();
+}
+
+#[test]
 fn mention_avatars_show_guild_profiles_and_skip_escaped_mentions() {
     let mut rig = Rig::new();
     let plugin = "MentionAvatars";
