@@ -30,7 +30,7 @@ export function defaultAvatarIndex(userId: string, discriminator?: string): numb
     }
 }
 
-export function avatarUrlFor(userId: string, mentionObj?: Record<string, any>, guildId?: string): { name: string; url: string } {
+export function avatarUrlFor(userId: string, mentionObj?: Record<string, any>, guildId?: string, preferCached = false): { name: string; url: string } {
     const cached = UserStore.getUser(userId);
     const nativeUser = getCachedUser(userId);
     const name = String(
@@ -50,10 +50,10 @@ export function avatarUrlFor(userId: string, mentionObj?: Record<string, any>, g
             url: `https://cdn.discordapp.com/guilds/${guildId}/users/${userId}/avatars/${guildAvatar}.${guildAvatar.startsWith("a_") ? "gif" : "png"}?size=256`,
         };
     }
-    const hash = mentionObj?.avatar
-        ? String(mentionObj.avatar)
-        : (cached?.avatar ? String(cached.avatar) : (nativeUser?.avatar ?? null));
-    const url = hash
+    const hash = preferCached && cached?.avatar !== undefined
+        ? cached.avatar
+        : mentionObj?.avatar || cached?.avatar || nativeUser?.avatar;
+    const url = typeof hash === "string" && hash
         ? `https://cdn.discordapp.com/avatars/${userId}/${hash}.${hash.startsWith("a_") ? "gif" : "png"}?size=256`
         : `https://cdn.discordapp.com/embed/avatars/${defaultAvatarIndex(userId, mentionObj?.discriminator ?? cached?.discriminator)}.png`;
     return { name, url };
@@ -99,7 +99,7 @@ export function addMentionAccessory(owner: "MentionAvatars" | "RoleColorEverywhe
             if (!avatars && !color) continue;
             const { name, url } = role
                 ? { name: top?.name || id, url: top?.icon && `https://cdn.discordapp.com/role-icons/${id}/${top.icon}.webp?size=24&quality=lossless` }
-                : avatarUrlFor(id, user, guildId);
+                : avatarUrlFor(id, user, guildId, avatars);
             const prefix = role || !hideAt ? "@" : "";
             const parts: Equicord.UiNode[] = [];
             if (avatars) {

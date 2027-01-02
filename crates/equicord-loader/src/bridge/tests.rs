@@ -21694,6 +21694,39 @@ fn mention_avatars_use_the_discriminator_for_legacy_default_avatars() {
 }
 
 #[test]
+fn mention_avatars_use_the_current_avatar_on_older_messages() {
+    use crate::api::state;
+    let mut rig = Rig::new();
+    state::reset();
+    rig.builtin("MentionAvatars");
+    let message = json!({"content":"<@1>","mentions":[{"id":"1","username":"nobody","avatar":"old"}]});
+    state::ingest(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"20","user":{"id":"1","username":"nobody"}}"#,
+    );
+    let view = rig.message_accessory("MentionAvatars", 11, 30, message.clone());
+    assert_eq!(
+        view["children"][0]["children"][0]["src"],
+        "https://cdn.discordapp.com/avatars/1/old.png?size=256"
+    );
+    for (id, avatar, url) in [
+        (
+            31,
+            json!("a_new"),
+            "https://cdn.discordapp.com/avatars/1/a_new.gif?size=256",
+        ),
+        (32, Value::Null, "https://cdn.discordapp.com/embed/avatars/0.png"),
+    ] {
+        let data = json!({"guild_id":"20","user":{"id":"1","username":"nobody","avatar":avatar}}).to_string();
+        state::ingest("GUILD_MEMBER_UPDATE", &data);
+        rig.after("GUILD_MEMBER_UPDATE", &data);
+        let view = rig.message_accessory("MentionAvatars", 11, id, message.clone());
+        assert_eq!(view["children"][0]["children"][0]["src"], url);
+    }
+    state::reset();
+}
+
+#[test]
 fn mention_avatars_deduplicate_and_skip_hidden_users() {
     let mut rig = Rig::new();
     crate::api::state::reset();
