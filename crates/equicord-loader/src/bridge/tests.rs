@@ -566,6 +566,60 @@ fn more_stickers_shift_sends_only_the_link_and_control_keeps_the_picker_open() {
 }
 
 #[test]
+fn more_stickers_searches_recent_and_installed_packs_before_paging() {
+    let mut rig = Rig::new();
+    let plugin = "MoreStickers";
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name MoreStickers\n"))
+        .unwrap();
+    settings_model::set("plugins.MoreStickers.enabled", true);
+    rig.load(plugin, &[
+        "((equicord) => {\n", code, r#"
+        })({
+            ...equicord,
+            stores: {...equicord.stores,activeChannelId: () => "41"},
+            composer: {getDraft: () => "",insertText: text => equicord.storage.set("draft",text)},
+            dataStore: {...equicord.dataStore,
+                get: async key => key === "MoreStickers:Packs" ? [{id:"p",title:"Animals"}]
+                    : key === "MoreStickers:RecentStickers" ? [{id:"r",title:"Cat nap",image:"https://example.org/r"}] : [],
+                getMany: async () => [{stickers:Array.from({length:21},(_,i) => ({
+                    id:String(i),title:"Wildcat "+i,image:"https://example.org/"+i,stickerPackId:"p"
+                }))}],
+                update: async () => {}
+            },
+            ui: {...equicord.ui,modals:{...equicord.ui.modals,open(options) {
+                equicord.gateway.on("test:action", ({action,value}) =>
+                    options.onAction(action,value,{ctrlKey:true,shiftKey:true}));
+                return {update: patch => equicord.storage.set("body",patch.body)};
+            }}}
+        });
+        "#,
+    ].concat());
+    rig.pump();
+    rig.click("chat_button", plugin, "more-stickers", json!({"channelId":"41"}));
+    for (action, value) in [("search", "CaT"), ("next", "")] {
+        rig.after("test:action", &json!({ "action": action, "value": value }).to_string());
+        rig.pump();
+    }
+    let page = rig.storage(plugin)["body"].to_string();
+    assert!(page.contains("Wildcat 20") && page.contains("2 / 2"), "{page}");
+    rig.after("test:action", r#"{"action":"search","value":"cat 20"}"#);
+    rig.pump();
+    let body = &rig.storage(plugin)["body"];
+    assert!(!body.to_string().contains("Cat nap"));
+    let button = &body["children"].as_array().unwrap().last().unwrap()["children"][0];
+    rig.after("test:action", &json!({"action":button["action"]}).to_string());
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["draft"], "https://example.org/20");
+    rig.after("test:action", r#"{"action":"search","value":""}"#);
+    rig.pump();
+    let page = rig.storage(plugin)["body"].to_string();
+    assert!(page.contains("Cat nap") && !page.contains("Wildcat"));
+    rig.disable(plugin);
+}
+
+#[test]
 fn more_stickers_pages_packs_and_preserves_drafts() {
     let mut rig = Rig::new();
     let plugin = "MoreStickers";
@@ -632,7 +686,7 @@ fn more_stickers_pages_packs_and_preserves_drafts() {
     rig.click("chat_button", plugin, "more-stickers", json!({"channelId":"41"}));
     rig.pump();
     let data = rig.storage(plugin);
-    assert_eq!(data["page"]["children"][1]["children"][0]["action"], "sticker-20");
+    assert_eq!(data["page"]["children"][2]["children"][0]["action"], "sticker-20");
     assert_eq!(data["staged"], json!([1, "41", 40, 70]));
     assert!(data["upload"].is_null());
     settings_model::set("plugins.MoreStickers.promptToUpload", true);
