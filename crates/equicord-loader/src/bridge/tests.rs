@@ -7115,6 +7115,46 @@ fn client_side_block_skips_blocked_inserts_without_deleting_the_next_member() {
 }
 
 #[test]
+fn client_side_block_keeps_role_headers_until_every_member_is_hidden() {
+    let mut rig = Rig::new();
+    let users = "plugins.ClientSideBlock.usersToBlock";
+    let hide = "plugins.ClientSideBlock.hideEmptyRoles";
+    settings_model::put(users, json!("1"));
+    rig.builtin("ClientSideBlock");
+    let items = json!([
+        {"group":{"id":"20","count":1}},
+        {"member":{"user_id":"1"}},
+        {"group":{"id":"21","count":2}},
+        {"member":{"user_id":"1"}},
+        {"member":{"user_id":"848339671629299742"}},
+        {"group":{"id":"22","count":0}},
+        {"group":{"id":"23","count":3}},
+        {"member":{"user_id":"1"}}
+    ]);
+    let data = json!({"guild_id":"11","ops":[{"op":"SYNC","items":items},{"op":"SYNC","items":[
+        {"member":{"user_id":"1"}},{"group":{"id":"24","count":2}}
+    ]}]})
+    .to_string();
+    for enabled in [true, false] {
+        settings_model::set(hide, enabled);
+        let Some(Verdict::Replace(out)) = rig.before("GUILD_MEMBER_LIST_UPDATE", &data) else {
+            panic!("missing filtered member list");
+        };
+        let filtered: Value = serde_json::from_str(&out).unwrap();
+        let expected = if enabled {
+            json!([items[2], items[4], items[5], items[6]])
+        } else {
+            json!([items[0], items[2], items[4], items[5], items[6]])
+        };
+        assert_eq!(filtered["ops"][0]["items"], expected);
+        assert_eq!(filtered["ops"][1]["items"], json!([{"group":{"id":"24","count":2}}]));
+    }
+    rig.disable("ClientSideBlock");
+    settings_model::remove(users);
+    settings_model::remove(hide);
+}
+
+#[test]
 fn client_side_block_filters_passive_members_and_voice_states_by_guild() {
     let mut rig = Rig::new();
     let users = "plugins.ClientSideBlock.usersToBlock";

@@ -196,34 +196,20 @@ function filterReady(data: Record<string, any>): boolean {
 }
 
 function filterMemberListItems(items: any[], guildId?: string): { items: any[]; changed: boolean; } {
-    let changed = false;
+    const hideEmpty = settings.store.hideEmptyRoles;
     const kept: any[] = [];
+    let hidden = 0;
     for (const item of items) {
         const memberUid = item?.member?.user?.id ?? item?.member?.user_id;
         if (memberUid && isLocallyBlocked(String(memberUid), guildId)) {
-            changed = true;
+            hidden++;
+            if (hideEmpty && kept.at(-1)?.group?.count === hidden) kept.pop();
             continue;
         }
+        hidden = 0;
         kept.push(item);
     }
-
-    if (!settings.store.hideEmptyRoles || !changed) {
-        return { items: kept, changed };
-    }
-
-    // Drop role group headers that have zero remaining members beneath them
-    const pruned: any[] = [];
-    for (let i = 0; i < kept.length; i++) {
-        const cur = kept[i];
-        if (cur?.group) {
-            const next = kept[i + 1];
-            if (!next || next.group) {
-                continue;
-            }
-        }
-        pruned.push(cur);
-    }
-    return { items: pruned, changed: true };
+    return { items: kept, changed: kept.length !== items.length };
 }
 
 const hiddenText = "↓ Replying to blocked message";
