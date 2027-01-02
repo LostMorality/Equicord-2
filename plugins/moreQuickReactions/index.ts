@@ -310,6 +310,7 @@ definePlugin({
     gateway: {
         READY() { if (active) void refreshButtons(); },
         USER_SETTINGS_PROTO_UPDATE() { if (active) void refreshButtons(); },
+        GUILD_EMOJIS_UPDATE() { if (active && !settings.store.customOrder) void refreshButtons(); },
     },
     contextMenus: {
         message(children, { channelId, messageId }) {

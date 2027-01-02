@@ -702,7 +702,10 @@ fn quick_reaction_editor_searches_native_aliases_without_duplicate_tiles() {
 
 #[test]
 fn quick_reactions_rank_frequent_emoji_and_limit_the_grid_and_popover() {
+    use crate::api::state;
     let mut rig = Rig::new();
+    state::reset();
+    state::ingest("GUILD_CREATE", r#"{"id":"30","emojis":[]}"#);
     let plugin = "MoreQuickReactions";
     let (_, code) = BUILTIN
         .iter()
@@ -725,7 +728,7 @@ fn quick_reactions_rank_frequent_emoji_and_limit_the_grid_and_popover() {
             r#"
         })((() => {
             const data = {
-                favoriteEmojis: {emojis: ["🍏"]},
+                favoriteEmojis: {emojis: ["99", "🍏"]},
                 emojiReactionFrecency: {emojis: {"☀️": {totalUses: 1}, "⭐": {totalUses: 3}}},
                 emojiFrecency: {emojis: {"🔥": {totalUses: 2}, "🚒": {totalUses: 1}}}
             };
@@ -764,11 +767,26 @@ fn quick_reactions_rank_frequent_emoji_and_limit_the_grid_and_popover() {
     let key = "plugins.MoreQuickReactions.frequentEmojis";
     settings_model::set(key, false);
     rig.engine.handle(Task::Setting(key.to_owned()));
-    rig.click("message_popover", plugin, "quick-react-0", target);
+    rig.click("message_popover", plugin, "quick-react-0", target.clone());
     assert_eq!(
         rig.storage(plugin)["added"],
         "/channels/11/messages/22/reactions/🍏/@me"
     );
+    for (emojis, expected) in [
+        (json!([{"id":"99","name":"wave"}]), "wave:99"),
+        (json!([{"id":"99","name":"hello"}]), "hello:99"),
+        (json!([]), "🍏"),
+    ] {
+        let data = json!({"guild_id":"30","emojis":emojis}).to_string();
+        state::ingest("GUILD_EMOJIS_UPDATE", &data);
+        rig.after("GUILD_EMOJIS_UPDATE", &data);
+        rig.click("message_popover", plugin, "quick-react-0", target.clone());
+        assert_eq!(
+            rig.storage(plugin)["added"],
+            format!("/channels/11/messages/22/reactions/{expected}/@me")
+        );
+    }
+    state::reset();
     rig.disable(plugin);
     for key in ["enabled", "reactionCount", "columns", "compactMode", "frequentEmojis"] {
         settings_model::remove(&format!("plugins.{plugin}.{key}"));
