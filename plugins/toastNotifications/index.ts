@@ -1,4 +1,4 @@
-import { mutedUntil, showNotification } from "@api/Notifications";
+import { channelOverrides, mutedUntil, showNotification } from "@api/Notifications";
 import { RestAPI } from "@api/RestAPI";
 import { definePluginSettings } from "@api/Settings";
 import { ChannelStore, GuildStore, PresenceStore, RelationshipStore, SelectedChannelStore, UserStore } from "@api/Stores";
@@ -167,9 +167,7 @@ function recordGuildSettings(entry: Record<string, any>): void {
     const overrides = entry.channel_overrides;
     if (overrides && typeof overrides === "object") {
         guild.channelOverrides.clear();
-        for (const [key, ov] of Object.entries<Record<string, any>>(overrides)) {
-            const channelId = Array.isArray(overrides) ? ov?.channel_id : key;
-            if (!ov || typeof channelId !== "string") continue;
+        for (const [channelId, ov] of channelOverrides(overrides)) {
             guild.channelOverrides.set(channelId, {
                 mutedUntil: mutedUntil(ov),
                 messageNotifications: typeof ov.message_notifications === "number" ? ov.message_notifications : undefined,

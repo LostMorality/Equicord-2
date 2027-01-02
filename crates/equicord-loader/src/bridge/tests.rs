@@ -8025,6 +8025,52 @@ fn partial_guild_updates_keep_mutes_and_notification_levels() {
 }
 
 #[test]
+fn ping_and_toast_notifications_follow_category_and_dm_mute_changes() {
+    use crate::api::state;
+    use crate::plugin_api::notifications::{CARDS, card};
+    use std::sync::atomic::Ordering;
+
+    let ready = json!({
+        "user":{"id":"848339671629299742"},
+        "private_channels":[{"id":"31","type":1}],
+        "guilds":[{"id":"10","channels":[{"id":"11","type":0,"parent_id":"12"}]}],
+        "user_guild_settings":[
+            {"guild_id":"10","message_notifications":0,"channel_overrides":{"12":{"muted":true}}},
+            {"guild_id":null,"channel_overrides":[{"channel_id":"31","muted":true}]}
+        ]
+    })
+    .to_string();
+    for plugin in ["PingNotifications", "ToastNotifications"] {
+        let mut rig = Rig::new();
+        state::ingest("READY", &ready);
+        rig.builtin(plugin);
+        CARDS.store(true, Ordering::Relaxed);
+        for (event, settings) in [
+            ("initial", r#"{"guild_id":"10","message_notifications":0}"#),
+            ("category", r#"{"guild_id":"10","channel_overrides":{}}"#),
+            ("dm", r#"{"guild_id":null,"channel_overrides":[]}"#),
+        ] {
+            rig.after("USER_GUILD_SETTINGS_UPDATE", settings);
+            for channel in ["11", "31"] {
+                rig.after(
+                    "MESSAGE_CREATE",
+                    &json!({"channel_id":channel,"author":{"id":"1","username":"nobody"},
+                        "content":format!("{event} {channel}"),"mentions":[{"id":"848339671629299742"}]})
+                    .to_string(),
+                );
+            }
+        }
+        CARDS.store(false, Ordering::Relaxed);
+        assert_eq!(
+            card::drain().into_iter().map(|card| card.body).collect::<Vec<_>>(),
+            ["category 11", "dm 11", "dm 31"],
+            "{plugin}"
+        );
+        state::reset();
+    }
+}
+
+#[test]
 fn ping_and_toast_notifications_read_mutes_when_turned_on() {
     use crate::plugin_api::notifications::{CARDS, card};
     use std::sync::atomic::Ordering;

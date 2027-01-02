@@ -4,6 +4,13 @@ export const getNotificationLog = equicord.notifications.getLog.bind(equicord.no
 export const deleteNotification = equicord.notifications.delete.bind(equicord.notifications);
 export const clearNotificationLog = equicord.notifications.clear.bind(equicord.notifications);
 
+export function* channelOverrides(overrides: Record<string, any>): Generator<[string, Record<string, any>]> {
+    for (const [key, entry] of Object.entries(overrides)) {
+        const id = Array.isArray(overrides) ? entry?.channel_id : key;
+        if (typeof id === "string" && entry && typeof entry === "object") yield [id, entry];
+    }
+}
+
 export function mutedUntil(entry: Record<string, any>, previous = 0): number {
     if (entry.muted === undefined && entry.mute_config === undefined) return previous;
     if (!(entry.muted ?? previous)) return 0;
