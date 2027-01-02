@@ -225,6 +225,12 @@ async function refreshExpiredUrls(col: GifCollection): Promise<void> {
     return refresh;
 }
 
+function isMediaAttachment(file: Record<string, any>, attachmentId?: string): boolean {
+    if (!file || (attachmentId && String(file.id) !== attachmentId)) return false;
+    if (file.content_type && file.content_type !== "application/octet-stream") return /^(image|video)\//i.test(file.content_type);
+    return /\.(gif|webp|png|jpe?g|avif|mp4|webm)$/i.test(file.filename || (file.url || file.proxy_url || "").split(/[?#]/, 1)[0]);
+}
+
 async function extractGifFromEvent(event: Equicord.UiClickEvent, attachmentId?: string): Promise<GifEntry | null> {
     const message = await getContextMessage(event);
     const msg = message?.message_snapshots?.[0]?.message ?? message;
@@ -242,7 +248,7 @@ async function extractGifFromEvent(event: Equicord.UiClickEvent, attachmentId?: 
                     addedAt: Date.now(),
                 };
             }
-            if (e?.video?.proxy_url || e?.video?.url) {
+            if (e?.video?.proxy_url || (e?.video?.url && !e.thumbnail?.proxy_url)) {
                 const provider = String(e?.provider?.name || "").toLowerCase();
                 const url = (provider === "tenor" || provider === "klipy") && e.url ? e.url : (e.video.url || e.video.proxy_url);
                 if (isAudioUrl(url)) continue;
@@ -272,10 +278,8 @@ async function extractGifFromEvent(event: Equicord.UiClickEvent, attachmentId?: 
     }
     if (Array.isArray(msg?.attachments)) {
         for (const a of msg.attachments) {
-            if (attachmentId && String(a?.id) !== attachmentId) continue;
-            const ct = String(a?.content_type || "");
-            const url = a?.url || a?.proxy_url;
-            if (ct.startsWith("audio/") || (typeof url === "string" && isAudioUrl(url))) continue;
+            if (!isMediaAttachment(a, attachmentId)) continue;
+            const url = a.url || a.proxy_url;
             if (typeof url === "string" && url) {
                 return {
                     id: makeId(settings.store.itemPrefix || "gc-item:"),
@@ -565,8 +569,7 @@ const addCollectionPatch: NavContextMenuPatchCallback = (children, { channelId, 
     const message = channelId && messageId ? MessageStore.getMessage(channelId, messageId) : undefined;
     const msg = message?.message_snapshots?.[0]?.message ?? message;
     if (msg) {
-        const media = msg.attachments?.some((a: Record<string, any>) =>
-            (!attachmentId || a.id === attachmentId) && (/^(image|video)\//.test(a.content_type) || /\.(gif|webp|png|jpe?g|mp4|webm)$/i.test(a.filename || (a.url || a.proxy_url || "").split(/[?#]/, 1)[0])));
+        const media = msg.attachments?.some((file: Record<string, any>) => isMediaAttachment(file, attachmentId));
         if (!media && (attachmentId || !msg.embeds?.some((e: Record<string, any>) => e.image || e.video || e.thumbnail))) return;
     }
     const rows: Equicord.ContextMenuChildItem[] = [];

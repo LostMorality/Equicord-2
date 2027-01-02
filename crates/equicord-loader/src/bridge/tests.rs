@@ -27360,6 +27360,41 @@ fn gif_collections_move_and_send_the_selected_gif_from_the_picker() {
     let gifs = saved["collections"][0]["gifs"].as_array().unwrap();
     assert_eq!(gifs.len(), 2);
     assert!(gifs.iter().any(|gif| gif["url"] == "https://example.org/d.gif"));
+    for (id, mut message, expected) in [
+        (
+            "8",
+            json!({"embeds":[{
+                "video":{"url":"https://example.org/player"},
+                "thumbnail":{"url":"https://example.org/poster.jpg","proxy_url":"https://example.org/preview.jpg"}
+            }]}),
+            "https://example.org/poster.jpg",
+        ),
+        (
+            "9",
+            json!({"attachments":[
+                {"url":"https://example.org/notes.txt","content_type":"text/plain"},
+                {"url":"https://example.org/e.gif","content_type":"image/gif"}
+            ]}),
+            "https://example.org/e.gif",
+        ),
+    ] {
+        message["id"] = json!(id);
+        message["channel_id"] = json!("2");
+        crate::api::state::ingest("MESSAGE_CREATE", &message.to_string());
+        rig.before(
+            crate::plugin_api::context_menu::PATCH_EVENT,
+            &json!({"navId":"message","navIds":["message"],"channelId":"2","messageId":id,"children":[]}).to_string(),
+        );
+        rig.click(
+            "context_menu",
+            "GifCollections",
+            "gc:A",
+            json!({"target":"message","channelId":"2","messageId":id}),
+        );
+        let saved = rig.storage("GifCollections");
+        let gifs = saved["collections"][0]["gifs"].as_array().unwrap();
+        assert_eq!(gifs.last().unwrap()["url"], expected);
+    }
     crate::api::state::reset();
     let requests = rest.lock().unwrap();
     assert_eq!(requests.len(), 1);
