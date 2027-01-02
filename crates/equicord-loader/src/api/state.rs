@@ -654,7 +654,7 @@ fn record_guild(state: &mut ClientState, guild: &Value, self_member: Option<Valu
     }
     if let Some(members) = guild.get("members").and_then(Value::as_array) {
         for member in members {
-            record_member_avatar(state, &guild["id"], member, None);
+            record_member_avatar(state, guild["id"].as_str(), member, None);
         }
         for m in members.iter().take(MAX_GUILD_MEMBERS) {
             if let Some(u) = m.get("user") {
@@ -724,9 +724,9 @@ fn record_guild(state: &mut ClientState, guild: &Value, self_member: Option<Valu
     state.guilds.insert(gid.to_owned(), compact(&summary));
 }
 
-fn record_member_avatar(state: &mut ClientState, guild: &Value, member: &Value, user: Option<&str>) {
+fn record_member_avatar(state: &mut ClientState, guild: Option<&str>, member: &Value, user: Option<&str>) {
     let Some(avatar) = member.get("avatar") else { return };
-    let Some(guild) = guild.as_str().and_then(|id| id.parse().ok()) else {
+    let Some(guild) = guild.and_then(|id| id.parse().ok()) else {
         return;
     };
     let Some(user) = user.or_else(|| member_user_id(member)).and_then(|id| id.parse().ok()) else {
@@ -801,6 +801,13 @@ fn record_voice_state(state: &mut ClientState, vs: &Value, guild_id: Option<&str
     if let Some(u) = member.get("user") {
         record_user(state, u);
     }
+    let guild = guild_id.or_else(|| vs["guild_id"].as_str());
+    let profile = if member.get("avatar").is_some() {
+        member
+    } else {
+        &vs["member"]
+    };
+    record_member_avatar(state, guild, profile, Some(uid));
     let channel_id = vs.get("channel_id").and_then(Value::as_str);
     if let Some(cid) = channel_id {
         // A READY snapshot only establishes when we first observed the connection.
@@ -835,7 +842,6 @@ fn record_voice_state(state: &mut ClientState, vs: &Value, guild_id: Option<&str
         {
             entry["connected_at"] = time.into();
         }
-        let guild = guild_id.or_else(|| vs["guild_id"].as_str());
         if let Some(gid) = guild {
             entry["guild_id"] = Value::String(gid.to_owned());
             if let Some(nick) = member["nick"].as_str() {
@@ -1115,7 +1121,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                     .and_then(|me_id| ready_self_member(&data, index, me_id));
                 record_guild(state, g, me);
                 for member in array_items(&data["merged_members"][index]) {
-                    record_member_avatar(state, &g["id"], member, None);
+                    record_member_avatar(state, g["id"].as_str(), member, None);
                 }
             }
         }
@@ -1137,7 +1143,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             for (index, guild) in array_items(&data["guilds"]).enumerate() {
                 let gid = guild["id"].as_str();
                 for member in array_items(&data["merged_members"][index]) {
-                    record_member_avatar(state, &guild["id"], member, None);
+                    record_member_avatar(state, guild["id"].as_str(), member, None);
                 }
                 for vs in array_items(&guild["voice_states"]) {
                     record_voice_state(state, vs, gid, &vs["member"]);
@@ -1191,7 +1197,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 return;
             };
             for member in members {
-                record_member_avatar(state, &data["guild_id"], member, None);
+                record_member_avatar(state, data["guild_id"].as_str(), member, None);
                 if let Some(user) = member.get("user") {
                     record_user(state, user);
                 }
@@ -1227,7 +1233,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             }
         }
         "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" => {
-            record_member_avatar(state, &data["guild_id"], &data, None);
+            record_member_avatar(state, data["guild_id"].as_str(), &data, None);
             let uid = data.get("user").and_then(|u| u.get("id")).and_then(Value::as_str);
             if uid.is_some()
                 && uid == state.me_id.as_deref()
@@ -1359,7 +1365,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             for op in array_items(&data["ops"]) {
                 for item in array_items(&op["items"]).chain(op.get("item")) {
                     let member = &item["member"];
-                    record_member_avatar(state, &data["guild_id"], member, None);
+                    record_member_avatar(state, data["guild_id"].as_str(), member, None);
                     if member["user"]["bot"].as_bool() == Some(true) {
                         record_user(state, &member["user"]);
                     }
@@ -1408,9 +1414,12 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             if data.get(voices).is_some_and(|v| !v.is_array()) {
                 return;
             }
-            let members: HashMap<_, _> = array_items(&data[members])
-                .filter_map(|m| Some((member_user_id(m)?, m)))
-                .collect();
+            let mut members_by_id = HashMap::new();
+            for member in array_items(&data[members]) {
+                let Some(user) = member_user_id(member) else { continue };
+                record_member_avatar(state, Some(guild), member, Some(user));
+                members_by_id.insert(user, member);
+            }
             let mut active = HashSet::new();
             for voice in array_items(&data[voices]) {
                 let Some(user) = voice["user_id"].as_str() else {
@@ -1422,7 +1431,7 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
                 if snapshot {
                     active.insert(user);
                 }
-                let member = members.get(user).copied().unwrap_or(&voice["member"]);
+                let member = members_by_id.get(user).copied().unwrap_or(&voice["member"]);
                 record_voice_state(state, voice, Some(guild), member);
             }
             if snapshot {
@@ -1442,6 +1451,14 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             }
         }
         "THREAD_MEMBERS_UPDATE" => {
+            for entry in array_items(&data["added_members"]) {
+                record_member_avatar(
+                    state,
+                    data["guild_id"].as_str(),
+                    &entry["member"],
+                    entry["user_id"].as_str(),
+                );
+            }
             let Some(me) = state.me_id.as_deref() else { return };
             if array_items(&data["removed_member_ids"]).any(|id| id.as_str() == Some(me)) {
                 state.read_states.joined_thread(&data["id"], false);
@@ -1451,7 +1468,12 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
             }
         }
         "MESSAGE_CREATE" => {
-            record_member_avatar(state, &data["guild_id"], &data["member"], data["author"]["id"].as_str());
+            record_member_avatar(
+                state,
+                data["guild_id"].as_str(),
+                &data["member"],
+                data["author"]["id"].as_str(),
+            );
             let own = state.me_id.is_some() && state.me_id.as_deref() == data["author"]["id"].as_str();
             state
                 .read_states
@@ -1462,6 +1484,14 @@ pub(super) fn ingest_gateway(event: &str, data_json: &str, original_user: Option
         | "MESSAGE_REACTION_REMOVE"
         | "MESSAGE_REACTION_REMOVE_ALL"
         | "MESSAGE_REACTION_REMOVE_EMOJI" => {
+            if event == "MESSAGE_REACTION_ADD" {
+                record_member_avatar(
+                    state,
+                    data["guild_id"].as_str(),
+                    &data["member"],
+                    data["user_id"].as_str(),
+                );
+            }
             let (Some(ch), Some(id)) = (data["channel_id"].as_str(), data["message_id"].as_str()) else {
                 return;
             };
