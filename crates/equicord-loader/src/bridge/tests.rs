@@ -7694,19 +7694,27 @@ fn tone_indicators_render_cached_rows_and_refresh_custom_meanings() {
     assert_eq!(nodes[0]["tooltip"], "Really");
     assert_eq!(nodes[1]["tooltip"], "Kidding");
     assert_eq!(nodes[2]["tooltip"], "Genuine");
-    let formatted = rig.message_accessory(
-        plugin,
-        101,
-        103,
-        json!({"content":"**/jk**! _/g_ __/srs__ ~~/j~~ `` /s `` || **/hj** ||"}),
-    );
-    let codes: Vec<_> = formatted["children"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|node| node["text"].as_str().unwrap())
-        .collect();
-    assert_eq!(codes, ["/jk", "/g", "/srs", "/j"]);
+    for (id, content, expected) in [
+        (
+            103,
+            "**/jk**! _/g_ __/srs__ ~~/j~~ `` /s `` || **/hj** ||",
+            ["/jk", "/g", "/srs", "/j"],
+        ),
+        (
+            104,
+            "**/jk /srs** __really /g__ ~~/j only~~ ||/s /hj||",
+            ["/jk", "/srs", "/g", "/j"],
+        ),
+    ] {
+        let row = rig.message_accessory(plugin, 101, id, json!({"content":content}));
+        let codes: Vec<_> = row["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|node| node["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(codes, expected);
+    }
     settings_model::put(custom, json!("jk=Just kidding"));
     rig.engine.handle(Task::Setting(custom.to_owned()));
     let edit = rig.message_accessory(plugin, 101, 102, json!({"content":"Edited /jk"}));
