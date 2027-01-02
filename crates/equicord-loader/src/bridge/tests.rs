@@ -14842,6 +14842,45 @@ fn valid_user_retries_after_rate_limits_and_prioritizes_the_last_five_hovers() {
 }
 
 #[test]
+fn valid_reply_refreshes_visible_prompts_when_originals_are_deleted() {
+    use crate::api::state;
+    use crate::plugin_api::{extensions, message_accessories};
+
+    let mut rig = Rig::new();
+    state::reset();
+    let plugin = "ValidReply";
+    rig.builtin(plugin);
+    let channel = 100000000000000010;
+    let parent = 100000000000000100;
+    let message = json!({"message_reference":{"message_id":"100000000000000099"}});
+    let node = rig.message_accessory(plugin, channel, parent, message);
+    assert_eq!(node["action"], "load");
+    let render = || {
+        let entries = extensions::visible_for_slot("message_accessory");
+        message_accessories::resolve(channel, parent, entries, || None)
+            .into_iter()
+            .filter_map(|child| child.entry)
+            .find(|entry| entry.owner == plugin)
+            .map(|entry| entry.meta["node"].clone())
+    };
+    rig.after(
+        "MESSAGE_DELETE_BULK",
+        r#"{"channel_id":"100000000000000011","ids":["100000000000000099"]}"#,
+    );
+    render();
+    rig.pump();
+    assert_eq!(render().unwrap()["action"], "load");
+    rig.after(
+        "MESSAGE_DELETE_BULK",
+        r#"{"channel_id":"100000000000000010","ids":["100000000000000099"]}"#,
+    );
+    render();
+    rig.pump();
+    assert_eq!(render().unwrap()["text"], "Original message deleted");
+    state::reset();
+}
+
+#[test]
 fn valid_reply_fetches_history_on_hover_and_remembers_deleted_targets() {
     use crate::api::state;
     use std::sync::atomic::{AtomicUsize, Ordering};
