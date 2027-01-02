@@ -15605,6 +15605,8 @@ fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
             "embeds":[
                 {"type":"rich","title":"News","description":"**Update** ||secret||",
                     "author":{"name":"nobody"},"footer":{"text":"Page 1"},
+                    "image":{"proxy_url":"https://media.discordapp.net/chart.png","width":640,"height":320},
+                    "thumbnail":{"url":"https://media.discordapp.net/secret.png","spoiler":true},
                     "fields":[
                         {"name":"A","value":"**First**","inline":true},
                         {"name":"B","value":"Second","inline":true},
@@ -15613,6 +15615,7 @@ fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
                         {"name":"Status","value":"**Done** ||secret||"}
                     ]},
                 {"type":"rich","title":"secret","spoiler":true},
+                {"type":"rich","thumbnail":{"proxy_url":"https://media.discordapp.net/cover.png","width":60,"height":60}},
                 {"type":"image","spoiler":true,"image":{"url":"https://media.discordapp.net/secret.png"}}
             ]
         })
@@ -15641,16 +15644,24 @@ fn linked_previews_show_embed_text_only_in_rich_mode_and_hide_spoilers() {
     assert_eq!(embed[5]["text"], "Status");
     assert_eq!(embed[6]["children"][0]["text"], "Done");
     assert_eq!(embed[6]["children"][0]["weight"], 600);
-    assert_eq!(embed[7]["text"], "Page 1");
+    assert_eq!(embed[7]["src"], "https://media.discordapp.net/chart.png");
+    assert_eq!(embed[7]["width"], 300);
+    assert_eq!(embed[7]["height"], 150);
+    assert_eq!(embed[8]["text"], "Page 1");
+    assert_eq!(
+        view["children"][0]["children"][2]["children"][0]["src"],
+        "https://media.discordapp.net/cover.png"
+    );
     settings_model::put(key, json!("always"));
     rig.engine.handle(Task::Setting(key.to_owned()));
     let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);
     settings_model::remove(key);
     assert!(!view.to_string().contains("News"));
     assert!(!view.to_string().contains("Page 1"));
+    assert!(!view.to_string().contains(".png"));
     assert!(!view.to_string().contains("Status"));
     assert!(!view.to_string().contains("secret"));
-    assert_eq!(view["children"][0]["children"][1]["text"], "[no content, 3 embeds]");
+    assert_eq!(view["children"][0]["children"][1]["text"], "[no content, 4 embeds]");
 }
 
 #[test]

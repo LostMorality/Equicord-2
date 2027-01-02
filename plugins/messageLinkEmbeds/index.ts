@@ -34,6 +34,7 @@ interface CachedLinkedMsg {
         title: string;
         description: string;
         fields: { name: string; value: string; inline: boolean }[];
+        pictures: Equicord.UiNode[];
         footer: string;
     }[];
     requiresRich: boolean;
@@ -75,10 +76,13 @@ function previewText(value: unknown) {
     return typeof value === "string" ? value.replace(/\|\|[\s\S]*?(?:\|\||$)/g, "[spoiler]") : "";
 }
 
-function imageSource(image: Record<string, any>) {
+function imageSource(image: Record<string, any>, seen: Set<string>) {
+    if (!image || image.spoiler || seen.size >= 10) return;
     const src = image.proxy_url ?? image.proxyURL ?? image.url;
     if (typeof src !== "string" || !/^https:\/\/(?:media\.discordapp\.net\/|cdn\.discordapp\.com\/attachments\/)/.test(src)) return;
-    if (!src.includes("/SPOILER_")) return src;
+    if (src.includes("/SPOILER_") || seen.has(src)) return;
+    seen.add(src);
+    return src;
 }
 
 function previewImage(src: string, width: number, height: number, compact: boolean) {
@@ -97,21 +101,20 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     const attachments: Record<string, any>[] = Array.isArray(msg.attachments) ? msg.attachments : [];
     const embeds: Record<string, any>[] = Array.isArray(msg.embeds) ? msg.embeds : [];
     const preview = componentPreview(msg);
-    const components: CachedLinkedMsg["components"] = preview ? [] : undefined;
+    let components: CachedLinkedMsg["components"];
+    const seen = new Set<string>();
     const files: string[] = [];
     const media: Record<string, any>[] = [];
-    if (preview && components) {
-        const seen = new Set<string>();
+    if (preview) {
+        components = [];
         for (const part of preview.parts) {
             if (typeof part === "string") {
                 components.push(previewText(part));
             } else if (!part.media) {
                 components.push({ type: "text", text: part.file.filename, size: 14 });
-            } else if (seen.size < 10 && part.file.content_type?.startsWith?.("image/")) {
-                const src = imageSource(part.file);
-                if (!src || seen.has(src)) continue;
-                seen.add(src);
-                components.push(previewImage(src, part.file.width, part.file.height, false));
+            } else if (part.file.content_type?.startsWith?.("image/")) {
+                const src = imageSource(part.file, seen);
+                if (src) components.push(previewImage(src, part.file.width, part.file.height, false));
             }
         }
     } else {
@@ -154,7 +157,16 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
                     if (name && value) fields.push({ name, value, inline: field.inline === true });
                 }
             }
-            if (author || title || description || fields.length || footer) embedText.push({ author, title, description, fields, footer });
+            const pictures: Equicord.UiNode[] = [];
+            if (embed.type === "rich") {
+                for (const image of [embed.thumbnail, embed.image]) {
+                    const src = imageSource(image, seen);
+                    if (src) pictures.push(previewImage(src, image.width, image.height, false));
+                }
+            }
+            if (author || title || description || fields.length || pictures.length || footer) {
+                embedText.push({ author, title, description, fields, pictures, footer });
+            }
         }
         if (embed?.type === "image" || (embed?.type === "gifv" && !TENOR_RE.test(embed.url ?? ""))) {
             const image = embed.image ?? embed.thumbnail;
@@ -163,10 +175,9 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     }
     const images = new Map<string, { width: number; height: number }>();
     for (const image of media) {
-        const src = imageSource(image);
-        if (!src || images.has(src)) continue;
-        images.set(src, { width: image.width, height: image.height });
-        if (images.size === 10) break;
+        if (seen.size >= 10) break;
+        const src = imageSource(image, seen);
+        if (src) images.set(src, { width: image.width, height: image.height });
     }
 
     const requiresRich = !!components || (Array.isArray(msg.components) && msg.components.length > 0)
@@ -318,7 +329,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
             }
             for (const text of entry.files) children.push({ type: "text", text, size });
             children.push(...entry.stickers);
-            for (const { author, title, description, fields, footer } of entry.embedText) {
+            for (const { author, title, description, fields, pictures, footer } of entry.embedText) {
                 const body: Equicord.UiNode[] = [];
                 if (author) body.push({ type: "text", text: author, weight: 600, size: 12 });
                 if (title) body.push({ type: "text", text: title, weight: 600, size });
@@ -336,6 +347,7 @@ function renderLinks(content: string, authorId: string, ancestors: string[], pat
                     row.push({ type: "stack", gap: 4, flexGrow: 1, children: [label, content] });
                     if (row.length === 3) row = [];
                 }
+                body.push(...pictures);
                 if (footer) body.push({ type: "text", text: footer, size: 12, color: "muted" });
                 children.push({ type: "card", gap: 4, children: body });
             }
