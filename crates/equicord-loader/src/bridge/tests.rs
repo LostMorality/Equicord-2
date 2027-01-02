@@ -43237,6 +43237,39 @@ fn cursor_buddy_fades_near_the_pointer_and_stops_roaming_when_it_moves() {
 }
 
 #[test]
+fn recent_dm_switcher_skips_missing_and_server_channels_before_limiting_history() {
+    let mut rig = Rig::new();
+    let plugin = "RecentDMSwitcher";
+    let (_, code) = BUILTIN
+        .iter()
+        .find(|(_, code)| code.starts_with("// @name RecentDMSwitcher\n"))
+        .unwrap();
+    settings_model::set("plugins.RecentDMSwitcher.enabled", true);
+    settings_model::put("plugins.RecentDMSwitcher.amountOfUsers", json!(10));
+    rig.load(
+        plugin,
+        &[
+            "((equicord) => {\n",
+            code,
+            r#"
+        })({...equicord,
+            stores:{...equicord.stores,activeChannelId:()=>"1",
+                channel:id=>id==="1"||id==="12"?{id,type:1}:id==="2"?{id,type:0,guild_id:"20"}:null},
+            dataStore:{...equicord.dataStore,
+                get:async ()=>Array.from({length:11},(_,i)=>String(i+2)),
+                set:async (_,ids)=>equicord.storage.set("saved",ids)}
+        });
+    "#,
+        ]
+        .concat(),
+    );
+    rig.pump();
+    assert_eq!(rig.storage(plugin)["saved"], json!(["1", "12"]));
+    settings_model::remove("plugins.RecentDMSwitcher.amountOfUsers");
+    rig.disable(plugin);
+}
+
+#[test]
 fn recent_dm_switcher_pages_in_reverse_and_respects_toast_duration() {
     let mut rig = Rig::new();
     let (_, code) = BUILTIN
