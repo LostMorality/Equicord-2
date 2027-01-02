@@ -786,14 +786,27 @@ fn quick_reactions_rank_frequent_emoji_and_limit_the_grid_and_popover() {
         rig.storage(plugin)["added"],
         "/channels/11/messages/22/reactions/🍏/@me"
     );
-    for (emojis, expected) in [
-        (json!([{"id":"99","name":"wave"}]), "wave:99"),
-        (json!([{"id":"99","name":"hello"}]), "hello:99"),
-        (json!([]), "🍏"),
+    for (event, data, expected) in [
+        (
+            "GUILD_EMOJIS_UPDATE",
+            json!({"guild_id":"30","emojis":[{"id":"99","name":"wave"}]}),
+            "wave:99",
+        ),
+        (
+            "GUILD_EMOJIS_UPDATE",
+            json!({"guild_id":"30","emojis":[{"id":"99","name":"hello"}]}),
+            "hello:99",
+        ),
+        ("GUILD_EMOJIS_UPDATE", json!({"guild_id":"30","emojis":[]}), "🍏"),
+        (
+            "GUILD_CREATE",
+            json!({"id":"31","emojis":[{"id":"99","name":"back"}]}),
+            "back:99",
+        ),
+        ("GUILD_DELETE", json!({"id":"31"}), "🍏"),
     ] {
-        let data = json!({"guild_id":"30","emojis":emojis}).to_string();
-        state::ingest("GUILD_EMOJIS_UPDATE", &data);
-        rig.after("GUILD_EMOJIS_UPDATE", &data);
+        state::ingest(event, &data.to_string());
+        rig.after(event, &data.to_string());
         rig.click("message_popover", plugin, "quick-react-0", target.clone());
         assert_eq!(
             rig.storage(plugin)["added"],
