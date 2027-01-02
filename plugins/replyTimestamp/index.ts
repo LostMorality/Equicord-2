@@ -32,6 +32,9 @@ definePlugin({
 
     gateway: {
         READY() { originals.clear(); },
+        MESSAGE_CREATE({ channel_id, id, timestamp }) {
+            if (originals.get(channel_id + ":" + id) === "missing" && localDate(timestamp)) refreshMessageDecorations();
+        },
         "equicord:messages-loaded"({ channelId }) {
             const prefix = channelId + ":";
             for (const [key, state] of originals) {
@@ -50,17 +53,18 @@ definePlugin({
 
     renderMessageDecoration({ message }) {
         const ref = message.message_reference;
-        if (message.referenced_message === null || ref?.type === 1) return null;
+        const embedded = message.referenced_message;
+        if (embedded === null || embedded?.deleted || ref?.type === 1) return null;
         const channel = ref?.channel_id ?? message.channel_id;
-        const original = message.referenced_message ?? (ref?.message_id && channel
-            ? MessageStore.getMessage(channel, ref.message_id) : undefined);
+        const id = ref?.message_id ?? embedded?.id;
+        const original = !embedded?.timestamp && channel && id
+            ? MessageStore.getMessage(channel, id) : embedded;
         const target = localDate(original?.timestamp);
-        if (original && (original.deleted || !target)) return null;
-        const id = ref?.message_id ?? original?.id;
+        if (original?.deleted) return null;
         if (channel && id) {
             const key = channel + ":" + id;
             if (originals.get(key) === "deleted") return null;
-            if (original || !originals.has(key)) originals.set(key, original ? "loaded" : "missing");
+            if (target || !originals.has(key)) originals.set(key, target ? "loaded" : "missing");
             if (originals.size > 1000) originals.delete(originals.keys().next().value!);
         }
         if (!target) return null;
