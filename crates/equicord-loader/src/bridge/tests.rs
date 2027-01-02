@@ -13589,6 +13589,14 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
         "MESSAGE_CREATE",
         r#"{"channel_id":"11","id":"21","author":{"id":"8","username":"nobody","global_name":"Late"}}"#,
     );
+    rig.after(
+        "GUILD_MEMBER_ADD",
+        r#"{"guild_id":"10","user":{"id":"1","username":"nobody","global_name":"Old"},"roles":["40"]}"#,
+    );
+    crate::api::state::ingest(
+        "GUILD_MEMBER_UPDATE",
+        r#"{"guild_id":"20","user":{"id":"1","username":"nobody","global_name":"New Name"}}"#,
+    );
     let menu = json!({
         "navId":"dev-context","target":"dev-context","guildId":"10","roleId":"40",
         "rows":[{"owner":"InRole","target":"dev-context","id":"vc-view-inrole"}],"answers":{}
@@ -13605,7 +13613,8 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
             {"type":"user_mention","userId":"4","name":"Joined"},
             {"type":"user_mention","userId":"5","name":"Renamed"},
             {"type":"user_mention","userId":"6","name":"New"},
-            {"type":"user_mention","userId":"8","name":"Late"}
+            {"type":"user_mention","userId":"8","name":"Late"},
+            {"type":"user_mention","userId":"1","name":"New Name"}
         ])
     );
     rig.disable("InRole");
