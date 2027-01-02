@@ -100,6 +100,14 @@ export function componentPreview(message: Record<string, any>) {
     const pending = Array.isArray(message.components) ? message.components.slice(0, 40).reverse() : [];
     const text: string[] = [];
     const media: Record<string, any>[] = [];
+    const files: string[] = [];
+    const attachments = new Map<string, Record<string, any>>();
+    if (Array.isArray(message.attachments)) {
+        for (const file of message.attachments) {
+            if (file?.id) attachments.set(file.id, file);
+            if (file?.filename) attachments.set("attachment://" + file.filename, file);
+        }
+    }
     let spoiler = false;
     for (let remaining = 40; pending.length && remaining > 0; remaining--) {
         const component = pending.pop();
@@ -113,23 +121,30 @@ export function componentPreview(message: Record<string, any>) {
         } else if (component.type === 9 || component.type === 17) {
             if (component.accessory?.type === 11) pending.push(component.accessory);
             if (Array.isArray(component.components)) pending.push(...component.components.slice(0, remaining).reverse());
-        } else if (component.type === 11 || component.type === 12) {
-            const items = component.type === 11 ? [component] : component.items;
+        } else if (component.type === 11 || component.type === 12 || component.type === 13) {
+            const items = component.type === 12 ? component.items : [component];
             if (!Array.isArray(items)) continue;
             for (const item of items.slice(0, 10)) {
-                if (item?.spoiler || item?.media?.spoiler) spoiler = true;
-                else if (item?.media) media.push(item.media);
+                const ref = component.type === 13 ? item?.file : item?.media;
+                const file = attachments.get(ref?.attachment_id ?? ref?.url) ?? ref;
+                if (item?.spoiler || ref?.spoiler || file?.spoiler || file?.filename?.startsWith?.("SPOILER_")) {
+                    spoiler = true;
+                    continue;
+                }
+                if (!file) continue;
+                if (component.type !== 13) media.push(file);
+                else if (typeof file.filename === "string") files.push(file.filename);
             }
         }
     }
-    return { text, media, spoiler };
+    return { text, media, files, spoiler };
 }
 
 export function messagePreview(message: Record<string, any>): string {
     const components = componentPreview(message);
     if (components) {
         const text = components.text.map(content => inlineReply({ ...message, content })).join("\n");
-        return text || (components.spoiler ? "[spoiler]" : "");
+        return text || components.files[0] || components.media[0]?.filename || (components.spoiler ? "[spoiler]" : "");
     }
     const text = inlineReply(message);
     if (text) return text;

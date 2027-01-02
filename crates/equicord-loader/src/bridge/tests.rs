@@ -7954,6 +7954,17 @@ fn toast_previews_show_media_names_and_hide_spoilers() {
         (json!({"embeds":[{"description":"hidden","spoiler":true}]}), "[spoiler]"),
         (json!({"sticker_items":[{"name":"Wave"}]}), "Wave"),
         (
+            json!({"flags":32768,"attachments":[{"id":"1","filename":"hidden.txt"},{"id":"2","filename":"report.txt"}],
+                "components":[{"type":13,"spoiler":true,"file":{"attachment_id":"1"}},
+                    {"type":13,"file":{"attachment_id":"2"}}]}),
+            "report.txt",
+        ),
+        (
+            json!({"flags":32768,"attachments":[{"id":"3","filename":"photo.png"}],
+                "components":[{"type":12,"items":[{"media":{"attachment_id":"3"}}]}]}),
+            "photo.png",
+        ),
+        (
             json!({"flags":32768,"attachments":[{"filename":"hidden.png"}],"components":[
                 {"type":17,"spoiler":true,"components":[{"type":10,"content":"hidden"}]},
                 {"type":9,"components":[{"type":10,"content":"**News** ||hidden||"}]},
@@ -15192,10 +15203,13 @@ fn linked_previews_only_show_visible_component_text_and_media_in_rich_mode() {
             "channel_id":"100000000000000010", "id":"100000000000000101", "flags":32768,
             "author":{"id":"1","username":"nobody"}, "content":"",
             "attachments":[
+                {"id":"4","filename":"report.txt","content_type":"text/plain"},
                 {"id":"2","filename":"secret.png","content_type":"image/png","proxy_url":"https://media.discordapp.net/secret.png"},
                 {"id":"3","filename":"photo.png","content_type":"image/png","proxy_url":"https://media.discordapp.net/photo.png"}
             ],
             "components":[
+                {"type":13,"spoiler":true,"file":{"attachment_id":"2"}},
+                {"type":13,"file":{"url":"attachment://report.txt"}},
                 {"type":17,"spoiler":true,"components":[{"type":10,"content":"secret"}]},
                 {"type":17,"components":[
                     {"type":9,"components":[{"type":10,"content":"**News** ||secret||"}],
@@ -15223,8 +15237,9 @@ fn linked_previews_only_show_visible_component_text_and_media_in_rich_mode() {
     assert_eq!(children[1]["children"][0]["text"], "News");
     assert_eq!(children[1]["children"][0]["weight"], 600);
     assert_eq!(children[1]["children"][1]["text"], " [spoiler]");
-    assert_eq!(children[2]["src"], "https://media.discordapp.net/thumb.png");
-    assert_eq!(children[3]["src"], "https://media.discordapp.net/photo.png");
+    assert_eq!(children[2]["text"], "report.txt");
+    assert_eq!(children[3]["src"], "https://media.discordapp.net/thumb.png");
+    assert_eq!(children[4]["src"], "https://media.discordapp.net/photo.png");
     settings_model::put(key, json!("always"));
     rig.engine.handle(Task::Setting(key.to_owned()));
     let view = rig.message_accessory(plugin, 100000000000000010, 100000000000000102, source);
