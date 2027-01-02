@@ -139,8 +139,8 @@ definePlugin({
             queue.push({ id: author.id, guild, key });
             void loadNext();
         }
-        const local = guild && (updates.get(key) ?? message.member?.pronouns ?? profiles[key] ?? cache[key]?.pronouns);
-        const raw = local || (updates.get(author.id) ?? author.pronouns ?? profiles[author.id] ?? cache[author.id]?.pronouns);
+        const local = guild && (updates.get(key) ?? profiles[key] ?? cache[key]?.pronouns ?? message.member?.pronouns);
+        const raw = local || (updates.get(author.id) ?? profiles[author.id] ?? cache[author.id]?.pronouns ?? author.pronouns);
         const cleaned = raw?.trim().replace(/\n+/g, "");
         if (!cleaned) return null;
         const text = settings.store.pronounsFormat === "LOWERCASE" ? cleaned.toLowerCase() : cleaned;

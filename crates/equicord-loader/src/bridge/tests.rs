@@ -24231,8 +24231,12 @@ fn pronouns_use_cached_guild_profiles_for_history_and_skip_bots_and_self() {
     ] {
         crate::api::state::ingest(
             "MESSAGE_CREATE",
-            &json!({"id":id.to_string(),"channel_id":"901","guild_id":guild,"author":{"id":user,"bot":bot}})
-                .to_string(),
+            &json!({
+                "id":id.to_string(),"channel_id":"901","guild_id":guild,
+                "author":{"id":user,"bot":bot,"pronouns":"Old"},
+                "member":{"pronouns":if guild == "11" { None } else { Some("Old server") }}
+            })
+            .to_string(),
         );
         render(id);
     }
