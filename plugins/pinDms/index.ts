@@ -195,6 +195,10 @@ function recipientChanged(id?: string) {
     return id && recipientNames.has(id) && recipientNames.get(id) !== recipientName(id);
 }
 
+function refreshRecipient(data: Record<string, any>) {
+    if (recipientChanged(data.user?.id ?? data.member?.user?.id)) renderPins();
+}
+
 function renderPins(): void {
     recipientNames.clear();
     if (panelOwner !== currentUserId()) panelOwner = "";
@@ -495,9 +499,11 @@ definePlugin({
         MESSAGE_UPDATE({ author }) {
             if (recipientChanged(author?.id)) renderPins();
         },
-        GUILD_MEMBER_UPDATE({ user }) {
-            if (recipientChanged(user?.id)) renderPins();
-        },
+        GUILD_MEMBER_ADD: refreshRecipient,
+        GUILD_MEMBER_UPDATE: refreshRecipient,
+        RELATIONSHIP_ADD: refreshRecipient,
+        RELATIONSHIP_UPDATE: refreshRecipient,
+        VOICE_STATE_UPDATE: refreshRecipient,
         GUILD_MEMBERS_CHUNK({ members }) {
             if (recipientNames.size && Array.isArray(members) && members.some(m => recipientChanged(m?.user?.id))) renderPins();
         },

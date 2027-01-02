@@ -26564,9 +26564,29 @@ fn pin_dms_keeps_the_selected_conversation_in_a_collapsed_category() {
             "nobody",
         ),
         (
+            "RELATIONSHIP_ADD",
+            r#"{"id":"1","type":1,"user":{"id":"1","username":"nobody","global_name":"First"}}"#,
+            "First",
+        ),
+        (
+            "RELATIONSHIP_UPDATE",
+            r#"{"id":"1","user":{"id":"1","username":"nobody","global_name":null}}"#,
+            "nobody",
+        ),
+        (
+            "GUILD_MEMBER_ADD",
+            r#"{"guild_id":"20","user":{"id":"1","username":"nobody","global_name":"New"}}"#,
+            "New",
+        ),
+        (
+            "VOICE_STATE_UPDATE",
+            r#"{"guild_id":"20","channel_id":"21","user_id":"1","member":{"user":{"id":"1","username":"nobody","global_name":"Voice"}}}"#,
+            "Voice",
+        ),
+        (
             "CHANNEL_RECIPIENT_ADD",
             r#"{"channel_id":"600000000000000003","user":{"id":"848339671629299742","username":"thororen"}}"#,
-            "nobody, thororen",
+            "Voice, thororen",
         ),
         (
             "CHANNEL_RECIPIENT_REMOVE",
