@@ -11868,6 +11868,20 @@ fn vc_narrator_speaks_the_viewed_servers_nickname_and_only_local_toggles() {
     let delta = json!({"guild_id":"500000000000000002","updated_members":[{"user_id":"1","nick":null}]});
     rig.after("PASSIVE_UPDATE_V2", &delta.to_string());
     assert_eq!(join(&mut rig, Value::Null), "nobody");
+    rig.after(
+        "GUILD_MEMBER_ADD",
+        r#"{"guild_id":"500000000000000002","user":{"id":"1","username":"nobody"},"nick":"Returned"}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "Returned");
+    rig.after(
+        "GUILD_MEMBER_REMOVE",
+        r#"{"guild_id":"500000000000000002","user":{"id":"1","username":"nobody"}}"#,
+    );
+    assert_eq!(join(&mut rig, Value::Null), "nobody");
+    let message = r#"{"id":"31","channel_id":"600000000000000001","author":{"id":"1","username":"nobody","global_name":"Renamed"}}"#;
+    state::ingest("MESSAGE_CREATE", message);
+    rig.after("MESSAGE_CREATE", message);
+    assert_eq!(join(&mut rig, Value::Null), "Renamed");
 
     state::ingest("READY", &ready);
     rig.after("READY", &ready);

@@ -373,8 +373,17 @@ definePlugin({
         GUILD_CREATE(g: Record<string, any>) {
             recordGuild(g);
         },
-        GUILD_MEMBER_UPDATE(m: Record<string, any>) {
-            recordMember(m?.guild_id, m);
+        GUILD_MEMBER_ADD(m) {
+            recordMember(m.guild_id, m);
+        },
+        GUILD_MEMBER_UPDATE(m) {
+            recordMember(m.guild_id, m);
+        },
+        GUILD_MEMBER_REMOVE({ guild_id, user }) {
+            if (user?.id) nicknames.delete(`${guild_id}:${user.id}`);
+        },
+        MESSAGE_CREATE({ author }) {
+            if (author?.id && userIdentities.has(author.id)) recordUser(author.id, author.username, author.global_name);
         },
         GUILD_MEMBERS_CHUNK(data: Record<string, any>) {
             for (const m of data?.members ?? []) recordMember(data.guild_id, m);
