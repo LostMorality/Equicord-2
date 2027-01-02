@@ -24196,6 +24196,19 @@ fn show_all_buttons_checks_channel_pin_permissions() {
         rig.pump();
         assert_eq!(render().len(), expected, "channel {channel}");
     }
+    let requests = rig.record_rest();
+    let click = json!({"channelId":"10","messageId":"110"});
+    let key = "plugins.ShowAllMessageButtons.noShiftPin";
+    settings_model::set(key, false);
+    rig.click(POPOVER, "ShowAllMessageButtons", "ShowAllMessageButtons", click.clone());
+    settings_model::remove(key);
+    assert!(requests.lock().unwrap().is_empty());
+    rig.click(POPOVER, "ShowAllMessageButtons", "ShowAllMessageButtons", click.clone());
+    assert_eq!(requests.lock().unwrap().pop().unwrap()["method"], "PUT");
+    state::ingest("MESSAGE_DELETE", r#"{"channel_id":"10","id":"110"}"#);
+    rig.click(POPOVER, "ShowAllMessageButtons", "ShowAllMessageButtons", click);
+    assert!(requests.lock().unwrap().iter().all(|r| r["method"] == "GET"));
+    state::reset();
 }
 
 #[test]
