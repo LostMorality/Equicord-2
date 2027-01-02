@@ -13322,6 +13322,11 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
         "PASSIVE_UPDATE_V2",
         r#"{"guild_id":"10","updated_members":[{"user_id":"7","roles":[]},{"user_id":"5","nick":"Renamed"}],"updated_voice_states":[{"user_id":"6","member":{"nick":"New","roles":["40"]}}]}"#,
     );
+    rig.after("GUILD_MEMBER_ADD", r#"{"guild_id":"10","user_id":"8","roles":["40"]}"#);
+    crate::api::state::ingest(
+        "MESSAGE_CREATE",
+        r#"{"channel_id":"11","id":"21","author":{"id":"8","username":"nobody","global_name":"Late"}}"#,
+    );
     let menu = json!({
         "navId":"dev-context","target":"dev-context","guildId":"10","roleId":"40",
         "rows":[{"owner":"InRole","target":"dev-context","id":"vc-view-inrole"}],"answers":{}
@@ -13337,7 +13342,8 @@ fn in_role_tracks_supplemental_voice_and_passive_members_by_guild() {
             {"type":"user_mention","userId":"3","name":"Merged"},
             {"type":"user_mention","userId":"4","name":"Joined"},
             {"type":"user_mention","userId":"5","name":"Renamed"},
-            {"type":"user_mention","userId":"6","name":"New"}
+            {"type":"user_mention","userId":"6","name":"New"},
+            {"type":"user_mention","userId":"8","name":"Late"}
         ])
     );
     rig.disable("InRole");

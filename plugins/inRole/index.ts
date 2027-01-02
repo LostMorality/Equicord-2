@@ -113,7 +113,8 @@ function getMembersInRole(guildId: string, roleId: string): Array<{ id: string; 
     const found: Array<{ id: string; name: string }> = [];
     for (const [uid, member] of members.entries()) {
         if (roleId === guildId || member.roles.includes(roleId)) {
-            found.push({ id: uid, name: member.nick || member.name });
+            const user = !member.nick && member.name === uid ? UserStore.getUser(uid) : undefined;
+            found.push({ id: uid, name: member.nick || user?.global_name || user?.username || member.name });
         }
     }
     return found;
