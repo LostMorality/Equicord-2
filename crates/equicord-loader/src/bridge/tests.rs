@@ -17570,6 +17570,17 @@ fn url_highlighter_colors_cached_hosts_and_skips_spoilers_and_code() {
         rig.before("MESSAGE_CREATE", &wrapped),
         Some(Verdict::Replace(_))
     ));
+    let sentence = json!({"content":"See https://one.example.org/a_(b), then https://two.example.org."});
+    let Some(Verdict::Replace(out)) = rig.before("MESSAGE_CREATE", &sentence.to_string()) else {
+        panic!("missing sentence highlights")
+    };
+    assert_eq!(
+        serde_json::from_str::<Value>(&out).unwrap()["content"],
+        "See __https://one.example.org/a_(b)__, then __https://two.example.org__."
+    );
+    let labels = rig.message_accessory("UrlHighlighter", 100000000000000010, 111111111111111124, sentence);
+    assert_eq!(labels["children"][0]["tooltip"], "https://one.example.org/a_(b)");
+    assert_eq!(labels["children"][1]["text"], "two.example.org");
     rig.ui_action("UrlHighlighter", "patterns", "delete:0", None);
     rig.ui_action("UrlHighlighter", "patterns", "pattern:0", Some(""));
     rig.ui_action("UrlHighlighter", "patterns", "delete:1", None);

@@ -13,7 +13,7 @@ interface PatternEntry {
 
 const DEFAULT_COLOR = "#eb7396";
 const STORAGE_KEY = "patterns";
-const URL_RE = /\[([^\[\]\n]*)\]\(<?(https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))+)>?(?: +"[^"\n]*")?\)|https?:\/\/[^\s<>()*`]+/gi;
+const URL_RE = /\[([^\[\]\n]*)\]\(<?(https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))+)>?(?: +"[^"\n]*")?\)|https?:\/\/(?:[^\s<>()*`]|\([^\s<>()]*\))+(?<![.,;:!?\]}"'])/gi;
 const display = createMessageDisplay();
 
 function loadPatterns(): PatternEntry[] {
