@@ -20722,6 +20722,18 @@ fn role_color_everywhere_shares_mention_colors_with_avatars() {
     );
     let view = rig.message_accessory("MentionAvatars", 31, 445, message.clone());
     assert_eq!(view["children"][0]["children"][1]["color"], "#0000ff");
+    rig.after(
+        "MESSAGE_REACTION_ADD",
+        r#"{"guild_id":"300","user_id":"111","member":{"roles":["103"]}}"#,
+    );
+    let view = rig.message_accessory("MentionAvatars", 31, 447, message.clone());
+    assert_eq!(view["children"][0]["children"][1]["color"], "#010000");
+    rig.after(
+        "THREAD_MEMBERS_UPDATE",
+        r#"{"guild_id":"300","added_members":[{"user_id":"111","member":{"roles":["102"]}}]}"#,
+    );
+    let view = rig.message_accessory("MentionAvatars", 31, 448, message.clone());
+    assert_eq!(view["children"][0]["children"][1]["color"], "#0000ff");
     rig.after("GUILD_MEMBER_REMOVE", r#"{"guild_id":"300","user":{"id":"111"}}"#);
     let view = rig.message_accessory("MentionAvatars", 31, 446, message.clone());
     assert!(view["children"][0]["children"][1]["color"].is_null());

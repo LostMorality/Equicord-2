@@ -13,11 +13,11 @@ export function updateMember(guildId: string, member: Record<string, any>, remov
     return true;
 }
 
-function updateMembers(guildId: string, members: unknown, voices?: unknown) {
+function updateMembers(guildId: string, members: unknown, nested?: unknown) {
     let changed = false;
-    if (Array.isArray(voices)) {
-        for (const voice of voices) {
-            if (voice?.member && updateMember(guildId, { user_id: voice.user_id, ...voice.member })) changed = true;
+    if (Array.isArray(nested)) {
+        for (const entry of nested) {
+            if (entry?.member && updateMember(guildId, { user_id: entry.user_id, ...entry.member })) changed = true;
         }
     }
     if (Array.isArray(members)) {
@@ -30,6 +30,10 @@ export function memberRoleEvents(refresh: (userId?: string) => void = () => {}):
     function memberChanged(data: Record<string, any>, event: string) {
         if (!updateMember(data.guild_id, data, event === "GUILD_MEMBER_REMOVE")) return;
         refresh(data.user?.id ?? data.user_id);
+    }
+
+    function nestedMemberChanged({ guild_id, user_id, member }: Record<string, any>) {
+        if (member && updateMember(guild_id, { user_id, ...member })) refresh(member.user?.id ?? member.user_id ?? user_id);
     }
 
     function clearGuild({ id }: { id: string }) {
@@ -59,8 +63,10 @@ export function memberRoleEvents(refresh: (userId?: string) => void = () => {}):
         PASSIVE_UPDATE_V2({ guild_id, updated_members, updated_voice_states }) {
             if (updateMembers(guild_id, updated_members, updated_voice_states)) refresh();
         },
-        VOICE_STATE_UPDATE({ guild_id, user_id, member }) {
-            if (member) memberChanged({ guild_id, user_id, ...member }, "VOICE_STATE_UPDATE");
+        VOICE_STATE_UPDATE: nestedMemberChanged,
+        MESSAGE_REACTION_ADD: nestedMemberChanged,
+        THREAD_MEMBERS_UPDATE({ guild_id, added_members }) {
+            if (updateMembers(guild_id, undefined, added_members)) refresh();
         },
         GUILD_CREATE: clearGuild,
         GUILD_DELETE: clearGuild,
