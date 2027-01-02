@@ -14282,6 +14282,11 @@ fn linked_previews_format_the_linked_messages_mentions_code_and_timestamps() {
             "channel_id":"100000000000000010", "id":"100000000000000101",
             "author":{"id":"42","username":"Alice"},
             "mentions":[{"id":"7","username":"Bob"}],
+            "attachments":[
+                {"filename":"clip.png","content_type":"video/mp4","proxy_url":"https://media.discordapp.net/clip.png"},
+                {"filename":"secret.png","content_type":"image/png","spoiler":true,"proxy_url":"https://media.discordapp.net/secret.png"},
+                {"filename":"photo","content_type":"image/png","proxy_url":"https://media.discordapp.net/photo"}
+            ],
             "content":"**Hi** <@7> <a:wave:123> `<@7>` at <t:1798000000:t> ||<@8>||"
         })
         .to_string(),
@@ -14311,6 +14316,12 @@ fn linked_previews_format_the_linked_messages_mentions_code_and_timestamps() {
     assert_eq!(spans[6]["text"], "<@7>");
     assert_eq!(spans[7]["type"], "markdown");
     assert_eq!(spans[7]["text"], " at <t:1798000000:t> [spoiler]");
+    assert!(!view.to_string().contains("clip.png"));
+    assert!(!view.to_string().contains("secret.png"));
+    assert_eq!(
+        view["children"][0]["children"][2]["src"],
+        "https://media.discordapp.net/photo"
+    );
     state::ingest(
         "MESSAGE_CREATE",
         &json!({

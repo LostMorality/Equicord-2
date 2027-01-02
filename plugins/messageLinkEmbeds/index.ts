@@ -66,9 +66,10 @@ function toCachedMessage(msg: Record<string, any>, fallbackGuildId: string, fall
     const embeds: Record<string, any>[] = Array.isArray(msg.embeds) ? msg.embeds : [];
     const components: unknown[] = Array.isArray(msg.components) ? msg.components : [];
 
-    const media = attachments.filter(a =>
-        !a?.filename?.startsWith("SPOILER_") && (a?.content_type?.startsWith?.("image/") || /\.(png|jpe?g|gif|webp)$/i.test(a?.filename ?? "")),
-    );
+    const media = attachments.filter(a => {
+        if (!a || a.spoiler || a.filename?.startsWith?.("SPOILER_")) return false;
+        return a.content_type ? a.content_type.startsWith?.("image/") : /\.(png|jpe?g|gif|webp)$/i.test(a.filename ?? "");
+    });
     for (const embed of embeds) {
         if (embed?.type === "image" || (embed?.type === "gifv" && !TENOR_RE.test(embed.url ?? ""))) {
             const image = embed.image ?? embed.thumbnail;
